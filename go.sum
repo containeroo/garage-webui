@@ -4,6 +4,8 @@ github.com/containeroo/httpkit v0.3.0 h1:Wnp4fAWVYkfFO5s90nEseVzVZwzf4m+mA2j3FBP
 github.com/containeroo/httpkit v0.3.0/go.mod h1:Bls6WhCGipr/1GfPq/pNNfTVyBTaKM76c6/nqR0ep+4=
 github.com/containeroo/themekit v0.1.0 h1:w3tCpekkVl5pAU+5gzKN7odfk+HQT7wwYaImFmTSkIA=
 github.com/containeroo/themekit v0.1.0/go.mod h1:fg608Z6AdD6kzNymfWbPdQolkZdIALdrhEUb4D9OZ4o=
+github.com/containeroo/themekit v0.2.0 h1:VA89B1AGSM8yu4ehhkHO/zBTTr8wJAnpyWjRPe1M+Z8=
+github.com/containeroo/themekit v0.2.0/go.mod h1:fg608Z6AdD6kzNymfWbPdQolkZdIALdrhEUb4D9OZ4o=
 github.com/containeroo/tinyflags v0.14.0 h1:Pbx+dZFMNaudQDCnsKjjUvaLUB0Bx6dMrLSYeJc5w0M=
 github.com/containeroo/tinyflags v0.14.0/go.mod h1:60uDGGWAChKE4VkKGpxSaFtxoJR/tRk28HdB6OvyR0Q=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
