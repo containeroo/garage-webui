@@ -5,16 +5,38 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"github.com/containeroo/garage-webui/internal/cli"
 	"github.com/containeroo/garage-webui/internal/database"
-	"github.com/containeroo/garage-webui/themes"
 	"github.com/containeroo/garage-webui/web"
+	themes "github.com/containeroo/themekit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestThemeStartupValidation(t *testing.T) {
+	t.Parallel()
+
+	t.Run("missing default theme", func(t *testing.T) {
+		t.Parallel()
+		app, err := New(t.Context(), cli.Flags{}, slog.Default(), web.Assets, fstest.MapFS{})
+		require.ErrorContains(t, err, "default theme \"Light\" missing")
+		assert.Nil(t, app)
+	})
+
+	t.Run("invalid custom theme", func(t *testing.T) {
+		t.Parallel()
+		directory := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(directory, "Broken.yaml"), []byte("invalid: ["), 0o600))
+		app, err := New(t.Context(), cli.Flags{ThemeDirectory: directory}, slog.Default(), web.Assets, themes.Files)
+		require.ErrorContains(t, err, "parse theme Broken.yaml")
+		assert.Nil(t, app)
+	})
+}
 
 func TestDatabaseOwnership(t *testing.T) {
 	t.Parallel()

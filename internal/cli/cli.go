@@ -23,6 +23,8 @@ type Flags struct {
 	Logging appkitconfig.Logging
 	// GarageURL is the Garage Admin API base URL.
 	GarageURL string
+	// ThemeDirectory contains optional custom YAML themes.
+	ThemeDirectory string
 	// SessionSecret encrypts stored Garage credentials.
 	SessionSecret string
 	// S3URL is the server-side S3 endpoint; empty uses S3PublicURL.
@@ -47,6 +49,7 @@ func Parse(args []string, version string) (flags Flags, err error) {
 	finalizeLogging := appkitconfig.RegisterLogging(tf, &flags.Logging)
 
 	registerGarage(tf, &flags)
+	tf.StringVar(&flags.ThemeDirectory, "theme-directory", "", "Directory containing custom theme YAML files").Value()
 	finalizeS3 := registerS3(tf, &flags)
 
 	if err := tf.Parse(args); err != nil {

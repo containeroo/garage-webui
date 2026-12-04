@@ -9,7 +9,7 @@ import (
 	"github.com/containeroo/garage-webui/internal/http/auth"
 	"github.com/containeroo/garage-webui/internal/http/endpoint"
 	"github.com/containeroo/garage-webui/internal/http/middleware"
-	"github.com/containeroo/garage-webui/themes"
+	themes "github.com/containeroo/themekit"
 )
 
 // Server combines authenticated routes and the static frontend.

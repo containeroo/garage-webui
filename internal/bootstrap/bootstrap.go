@@ -13,7 +13,7 @@ import (
 	"github.com/containeroo/garage-webui/internal/database"
 	"github.com/containeroo/garage-webui/internal/http/server"
 	"github.com/containeroo/garage-webui/internal/storage"
-	"github.com/containeroo/garage-webui/themes"
+	themes "github.com/containeroo/themekit"
 )
 
 // Application owns initialized services and HTTP handlers.
@@ -36,9 +36,12 @@ type Application struct {
 
 // New constructs application services and starts background maintenance.
 func New(ctx context.Context, cfg cli.Flags, logger *slog.Logger, assets, themeFiles fs.FS) (*Application, error) {
-	availableThemes, err := themes.Load(themeFiles)
+	availableThemes, err := themes.Load(themeFiles, cfg.ThemeDirectory)
 	if err != nil {
 		return nil, fmt.Errorf("load themes: %w", err)
+	}
+	if _, ok := themes.Find(availableThemes, themes.DefaultTheme); !ok {
+		return nil, fmt.Errorf("load themes: default theme %q missing", themes.DefaultTheme)
 	}
 
 	db, err := database.Open(ctx, cfg.Database, logger)

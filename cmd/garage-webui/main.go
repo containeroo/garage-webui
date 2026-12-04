@@ -6,8 +6,8 @@ import (
 	"os"
 
 	"github.com/containeroo/garage-webui/internal/app"
-	"github.com/containeroo/garage-webui/themes"
 	"github.com/containeroo/garage-webui/web"
+	themes "github.com/containeroo/themekit"
 )
 
 var (

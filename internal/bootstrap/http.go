@@ -13,7 +13,7 @@ import (
 	"github.com/containeroo/garage-webui/internal/http/server"
 	"github.com/containeroo/garage-webui/internal/s3"
 	"github.com/containeroo/garage-webui/internal/storage"
-	"github.com/containeroo/garage-webui/themes"
+	themes "github.com/containeroo/themekit"
 )
 
 // newServer wires authentication, object services and HTTP handlers.

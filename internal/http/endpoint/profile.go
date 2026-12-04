@@ -7,7 +7,7 @@ import (
 	"github.com/containeroo/garage-webui/internal/http/auth"
 	"github.com/containeroo/garage-webui/internal/http/middleware"
 	httpresponse "github.com/containeroo/garage-webui/internal/http/response"
-	"github.com/containeroo/garage-webui/themes"
+	themes "github.com/containeroo/themekit"
 )
 
 // OwnProfile returns the current Garage credential label and theme.
