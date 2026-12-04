@@ -10,7 +10,7 @@ export E2E_WEBUI_PORT E2E_S3_PORT E2E_OBJECT_COUNT
 ROUTE_PREFIX ?=
 
 # renovate: datasource=github-releases depName=kumbuka-me/cli
-KUMBUKA_CLI_VERSION ?= v0.12.0
+KUMBUKA_CLI_VERSION ?= v0.21.1
 # renovate: datasource=github-releases depName=gi8lino/dev-tools
 DEV_TOOLS_VERSION ?= v0.9.0
 
@@ -31,7 +31,7 @@ include $(call dev-tools-module,help)
 
 KUMBUKA_CLI := bin/kumbuka-cli-$(KUMBUKA_CLI_VERSION)
 KUMBUKA_CLI_ASSET ?= kumbuka-cli_{version}_{os}_{arch}.tar.gz
-SITE_CONFIG ?= docs/site.toml
+SITE_CONFIG ?= docs/site.yaml
 SITE_OUTPUT := docs/site
 SITE_PORT = $(call dev-port,site)
 SITE_URL = http://127.0.0.1:$(SITE_PORT)/
@@ -72,7 +72,7 @@ dev-tools: $(DEV_TAG) $(DEV_PORT) $(OPEN_BROWSER) $(MAKE_HELP) $(GITHUB_RELEASE_
 .PHONY: favicon
 favicon: $(FAVICON_GENERATE) $(FAVICON_SOURCE) ## Generate Web UI and documentation favicons from the logo.
 	$(call run-tool,$(FAVICON_GENERATE),--apple-touch "$(FAVICON_SOURCE)" "web/public" $(FAVICON_SIZES))
-	$(call run-tool,$(FAVICON_GENERATE),--apple-touch "$(FAVICON_SOURCE)" "docs/content/assets" $(FAVICON_SIZES))
+	$(call run-tool,$(FAVICON_GENERATE),--apple-touch "$(FAVICON_SOURCE)" "docs/assets" $(FAVICON_SIZES))
 
 ##@ Development
 

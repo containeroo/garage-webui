@@ -21,7 +21,7 @@ Flags are also available as environment variables prefixed with `GARAGE_WEBUI__`
 
 ## Authentication
 
-Sign in using a Garage admin token or S3 access key and secret. Configure `--session-secret` using `openssl rand -base64 32` and keep the same key on all replicas. The Web UI has no shared Garage admin token or local account database. See the [authentication guide](../authentication/index.md).
+Sign in using a Garage admin token or S3 access key and secret. Configure `--session-secret` using `openssl rand -base64 32` and keep the same key on all replicas. The Web UI has no shared Garage admin token or local account database. See the [authentication guide](authentication.md).
 
 ## Object access
 

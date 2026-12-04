@@ -2,7 +2,7 @@
 
 Web interface for managing [Garage](https://garagehq.deuxfleurs.fr/) buckets, access keys, admin tokens, and objects.
 
-![Garage Web UI overview showing cluster health and bucket storage](docs/content/assets/screenshots/overview.png)
+![Garage Web UI overview showing cluster health and bucket storage](docs/assets/screenshots/overview.png)
 
 ## Quick Start
 
@@ -20,7 +20,7 @@ Or run the full stack in Docker:
 docker compose -p garage-webui-dev -f dev/compose/compose.yaml up --build -d
 ```
 
-For deployable Compose and Kubernetes examples, including persistent storage and credential setup, see [Deployment](docs/content/deployment/index.md).
+For deployable Compose and Kubernetes examples, including persistent storage and credential setup, see [Deployment](docs/content/deployment.md).
 
 ## Flags
 
@@ -43,7 +43,7 @@ For deployable Compose and Kubernetes examples, including persistent storage and
 
 Flags are also available as environment variables prefixed with `GARAGE_WEBUI__`, for example `GARAGE_WEBUI__ROUTE_PREFIX=/garage`. Run `garage-webui --help` for the complete list.
 
-For a single instance, use `GARAGE_WEBUI__DATABASE_URL=sqlite:///data/garage-webui.db` with a persistent, writable `/data` directory. PostgreSQL remains available for multiple replicas. See [SQLite configuration](docs/content/configuration/index.md#sqlite) for details.
+For a single instance, use `GARAGE_WEBUI__DATABASE_URL=sqlite:///data/garage-webui.db` with a persistent, writable `/data` directory. PostgreSQL remains available for multiple replicas. See [SQLite configuration](docs/content/configuration.md#sqlite) for details.
 
 Normal browsing, uploads, and downloads stream through the Go backend and do not need bucket CORS. Optional **Upload directly to S3** and **Download directly from S3** actions use signed URLs; direct uploads require bucket CORS.
 

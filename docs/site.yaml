@@ -1,0 +1,33 @@
+---
+site_name: Garage Web UI
+site_url: https://containeroo.github.io/garage-webui
+source_dir: docs/content
+output_dir: docs/site
+language: en
+navigation_style: sidebar
+navigation_density: compact
+sidebar_width: 300
+
+assets_dir: assets
+logo: assets/garage-webui.svg
+favicon: assets/favicon-32x32.png
+robots: allow
+
+nav:
+  - Getting Started: getting-started.md
+  - Configuration: configuration.md
+  - Authentication: authentication.md
+  - Deployment: deployment.md
+  - Administration: administration.md
+  - Themes: themes.md
+  - Operations: operations.md
+  - Architecture: architecture.md
+  - Screenshots: screenshots.md
+  - Development: development.md
+
+external_links:
+  - label: Repository
+    url: https://github.com/containeroo/garage-webui
+    icon: github-simple
+    description: GitHub
+    hover_text: "{{label}} | {{description}}"
