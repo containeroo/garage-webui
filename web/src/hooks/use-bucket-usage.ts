@@ -42,7 +42,7 @@ export function useBucketUsage(
 
   useEffect(() => {
     if (!loaded || !allowed) {
-      setUsage({});
+      setUsage((current) => (Object.keys(current).length === 0 ? current : {}));
       return;
     }
     const controller = new AbortController();

@@ -95,7 +95,9 @@ test("overview lists each bucket once with its usage and links to all buckets", 
   render(<App />);
   expect(await screen.findAllByText("archive")).toHaveLength(1);
   expect(
-    within(screen.getByRole("button", { name: /archive/ })).getByText("1.2 kB"),
+    await within(screen.getByRole("button", { name: /archive/ })).findByText(
+      "1.2 kB",
+    ),
   ).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "View all" }));
   expect(await screen.findByRole("heading", { name: "Buckets" })).toBeTruthy();
@@ -418,74 +420,127 @@ test("ignores an invalid cached theme", async () => {
   expect(document.documentElement.dataset.theme).toBeUndefined();
 });
 
-
 test("bucket table renders immediately and progressively loads authoritative usage", async () => {
   let finish!: (result: Response) => void;
-  const usage = new Promise<Response>((resolve) => { finish = resolve; });
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-    const path = String(input);
-    if (path.endsWith("/api/session")) return json(session("alice"));
-    if (path.includes("ListBuckets")) return json([{ id: "bucket-1", globalAliases: ["archive"], created: "2026-10-16T00:00:00Z" }]);
-    if (path.includes("GetBucketInfo")) return usage;
-    if (path.includes("ListKeys")) return json([]);
-    return json({ status: "healthy" });
-  }));
+  const usage = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path.endsWith("/api/session")) return json(session("alice"));
+      if (path.includes("ListBuckets"))
+        return json([
+          {
+            id: "bucket-1",
+            globalAliases: ["archive"],
+            created: "2026-10-16T00:00:00Z",
+          },
+        ]);
+      if (path.includes("GetBucketInfo")) return usage;
+      if (path.includes("ListKeys")) return json([]);
+      return json({ status: "healthy" });
+    }),
+  );
   render(<App />);
   await userEvent.click(await screen.findByRole("button", { name: "Buckets" }));
   expect(await screen.findByText("archive")).toBeTruthy();
   expect(screen.getAllByText("Loading…").length).toBeGreaterThan(0);
   await act(async () => {
-    finish(json({ id: "bucket-1", bytes: 1234, objects: 42, globalAliases: ["archive"] }));
+    finish(
+      json({
+        id: "bucket-1",
+        bytes: 1234,
+        objects: 42,
+        globalAliases: ["archive"],
+      }),
+    );
     await Promise.resolve();
   });
   expect(await screen.findByText("42")).toBeTruthy();
   expect(await screen.findByText("1.2 kB")).toBeTruthy();
 });
 
-
 test("overview shows loading spinners until bucket usage is resolved", async () => {
   let finish!: (response: Response) => void;
-  const pendingUsage = new Promise<Response>((resolve) => { finish = resolve; });
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-    const path = String(input);
-    if (path.endsWith("/api/session")) return json(session("alice"));
-    if (path.includes("ListBuckets"))
-      return json([{ id: "bucket-1", globalAliases: ["archive"], created: "2026-10-16T00:00:00Z" }]);
-    if (path.includes("GetBucketInfo")) return pendingUsage;
-    if (path.includes("ListKeys")) return json([]);
-    return json({ status: "healthy" });
-  }));
+  const pendingUsage = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path.endsWith("/api/session")) return json(session("alice"));
+      if (path.includes("ListBuckets"))
+        return json([
+          {
+            id: "bucket-1",
+            globalAliases: ["archive"],
+            created: "2026-10-16T00:00:00Z",
+          },
+        ]);
+      if (path.includes("GetBucketInfo")) return pendingUsage;
+      if (path.includes("ListKeys")) return json([]);
+      return json({ status: "healthy" });
+    }),
+  );
 
   render(<App />);
-  expect(await screen.findByRole("status", { name: "Loading usage for archive" })).toBeTruthy();
-  expect(screen.getByRole("status", { name: "Loading total usage" })).toBeTruthy();
-  expect(screen.getByRole("status", { name: "Loading total objects" })).toBeTruthy();
+  expect(
+    await screen.findByRole("status", { name: "Loading usage for archive" }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("status", { name: "Loading total usage" }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("status", { name: "Loading total objects" }),
+  ).toBeTruthy();
 
   await act(async () => {
     finish(json({ id: "bucket-1", bytes: 1200, objects: 42 }));
     await Promise.resolve();
   });
 
-  expect(screen.queryByRole("status", { name: "Loading usage for archive" })).toBeNull();
-  expect(screen.queryByRole("status", { name: "Loading total usage" })).toBeNull();
-  expect(screen.queryByRole("status", { name: "Loading total objects" })).toBeNull();
+  expect(
+    screen.queryByRole("status", { name: "Loading usage for archive" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("status", { name: "Loading total usage" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("status", { name: "Loading total objects" }),
+  ).toBeNull();
   expect(screen.getAllByText("1.2 kB").length).toBeGreaterThan(0);
 });
 
 test("unavailable bucket usage removes overview spinners", async () => {
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-    const path = String(input);
-    if (path.endsWith("/api/session")) return json(session("alice"));
-    if (path.includes("ListBuckets"))
-      return json([{ id: "bucket-1", globalAliases: ["archive"], created: "" }]);
-    if (path.includes("GetBucketInfo")) return json({ error: "Forbidden" }, 403);
-    if (path.includes("ListKeys")) return json([]);
-    return json({ status: "healthy" });
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path.endsWith("/api/session")) return json(session("alice"));
+      if (path.includes("ListBuckets"))
+        return json([
+          { id: "bucket-1", globalAliases: ["archive"], created: "" },
+        ]);
+      if (path.includes("GetBucketInfo"))
+        return json({ error: "Forbidden" }, 403);
+      if (path.includes("ListKeys")) return json([]);
+      return json({ status: "healthy" });
+    }),
+  );
 
   render(<App />);
-  expect(await screen.findByText("Unavailable")).toBeTruthy();
-  expect(screen.queryByRole("status", { name: "Loading usage for archive" })).toBeNull();
-  expect(screen.queryByRole("status", { name: "Loading total usage" })).toBeNull();
-  expect(screen.queryByRole("status", { name: "Loading total objects" })).toBeNull();
+  const usageRow = await screen.findByRole("button", { name: /archive/ });
+  expect(await within(usageRow).findByText("Unavailable")).toBeTruthy();
+  expect(
+    screen.queryByRole("status", { name: "Loading usage for archive" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("status", { name: "Loading total usage" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("status", { name: "Loading total objects" }),
+  ).toBeNull();
 });
