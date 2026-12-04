@@ -28,6 +28,7 @@ const jobColumns = `
 func scanJob(row interface{ Scan(...any) error }) (storage.DeletionJob, error) {
 	var job storage.DeletionJob
 	var created, updated int64
+
 	err := row.Scan(
 		&job.ID,
 		&job.Owner,
@@ -44,6 +45,7 @@ func scanJob(row interface{ Scan(...any) error }) (storage.DeletionJob, error) {
 	)
 	job.CreatedAt = time.UnixMilli(created).UTC()
 	job.UpdatedAt = time.UnixMilli(updated).UTC()
+
 	return job, err
 }
 
@@ -62,6 +64,7 @@ func (s *Store) CreateDeletionJob(ctx context.Context, job storage.DeletionJob) 
 		)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 	`, job.ID, job.Owner, job.EncryptedCredential, job.Bucket, job.Targets, now, now)
+
 	return err
 }
 
@@ -77,7 +80,8 @@ func (s *Store) ListDeletionJobs(ctx context.Context, owner []byte) ([]storage.D
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() // nolint:errcheck
+
 	jobs := make([]storage.DeletionJob, 0)
 	for rows.Next() {
 		job, err := scanJob(rows)
@@ -86,6 +90,7 @@ func (s *Store) ListDeletionJobs(ctx context.Context, owner []byte) ([]storage.D
 		}
 		jobs = append(jobs, job)
 	}
+
 	return jobs, rows.Err()
 }
 
@@ -112,6 +117,7 @@ func (s *Store) ClaimDeletionJob(ctx context.Context, worker string, lease time.
 	if errors.Is(err, sql.ErrNoRows) {
 		return storage.DeletionJob{}, false, nil
 	}
+
 	return job, err == nil, err
 }
 
@@ -128,9 +134,11 @@ func (s *Store) RenewDeletionJob(ctx context.Context, id, worker string, lease t
 			AND lease_until > ?
 		RETURNING cancel_requested
 	`, now+lease.Milliseconds(), id, worker, now).Scan(&cancelled)
+
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, false, nil
 	}
+
 	return cancelled, err == nil, err
 }
 
@@ -154,13 +162,16 @@ func (s *Store) RecordDeletionProgress(ctx context.Context, id, worker string, d
 	if err != nil {
 		return err
 	}
+
 	n, err := tag.RowsAffected()
 	if err != nil {
 		return err
 	}
+
 	if n != 1 {
 		return errors.New("deletion job lease lost")
 	}
+
 	return nil
 }
 
@@ -184,13 +195,16 @@ func (s *Store) FinishDeletionJob(ctx context.Context, id, worker, status, messa
 	if err != nil {
 		return err
 	}
+
 	n, err := tag.RowsAffected()
 	if err != nil {
 		return err
 	}
+
 	if n != 1 {
 		return errors.New("deletion job lease lost")
 	}
+
 	return nil
 }
 
@@ -210,7 +224,9 @@ func (s *Store) CancelDeletionJob(ctx context.Context, id string, owner []byte) 
 	if err != nil {
 		return false, err
 	}
+
 	n, err := tag.RowsAffected()
+
 	return n > 0, err
 }
 
@@ -221,5 +237,6 @@ func (s *Store) CleanupDeletionJobs(ctx context.Context, cutoff time.Time) error
 		WHERE status IN ('completed', 'failed', 'cancelled')
 			AND updated_at < ?
 	`, cutoff.UnixMilli())
+
 	return err
 }

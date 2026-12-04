@@ -40,9 +40,11 @@ func (s *Store) LockBucket(ctx context.Context, bucketID string) (signing.Bucket
 	if bucketID == "" {
 		return nil, errors.New("bucket ID is required")
 	}
+
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+
 	s.mu.Lock()
 	gate := s.buckets[bucketID]
 	if gate == nil {
@@ -52,6 +54,7 @@ func (s *Store) LockBucket(ctx context.Context, bucketID string) (signing.Bucket
 	}
 	gate.references++
 	s.mu.Unlock()
+
 	select {
 	case <-ctx.Done():
 		s.releaseReference(bucketID, gate)
@@ -100,15 +103,18 @@ func (l *bucketLock) KeyID(ctx context.Context, purpose signing.Purpose) (string
 	if l.closed.Load() {
 		return "", errors.New("bucket lock is closed")
 	}
+
 	column, err := signingKeyColumn(purpose)
 	if err != nil {
 		return "", err
 	}
+
 	var id string
 	err = l.store.db.QueryRowContext(ctx, `SELECT COALESCE(`+column+`,'') FROM webui_upload_keys WHERE bucket_id=?`, l.bucketID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
+
 	return id, err
 }
 
@@ -117,16 +123,20 @@ func (l *bucketLock) SaveKeyID(ctx context.Context, purpose signing.Purpose, id 
 	if l.closed.Load() {
 		return errors.New("bucket lock is closed")
 	}
+
 	column, err := signingKeyColumn(purpose)
 	if err != nil {
 		return err
 	}
+
 	if id == "" {
 		return errors.New("cannot persist an empty Garage key ID")
 	}
+
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	_, err = l.store.db.ExecContext(saveCtx, `INSERT INTO webui_upload_keys(bucket_id,`+column+`) VALUES(?,?) ON CONFLICT(bucket_id) DO UPDATE SET `+column+`=excluded.`+column, l.bucketID, id)
+
 	return err
 }
 
@@ -135,14 +145,18 @@ func (l *bucketLock) KeyIDs(ctx context.Context) ([]string, error) {
 	if l.closed.Load() {
 		return nil, errors.New("bucket lock is closed")
 	}
+
 	var writeID, readID, copyID string
 	err := l.store.db.QueryRowContext(ctx, `SELECT COALESCE(access_key_id,''),COALESCE(read_access_key_id,''),COALESCE(copy_access_key_id,'') FROM webui_upload_keys WHERE bucket_id=?`, l.bucketID).Scan(&writeID, &readID, &copyID)
+
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
+
 	if err != nil {
 		return nil, err
 	}
+
 	ids := []string{}
 	for _, id := range []string{writeID, readID, copyID} {
 		if id != "" && !slices.Contains(ids, id) {

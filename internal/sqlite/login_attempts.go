@@ -20,8 +20,10 @@ func (s *Store) allowLoginAt(ctx context.Context, peer string, now time.Time) (b
 	if peer == "" {
 		return false, errors.New("missing login peer")
 	}
+
 	fingerprint := sha256.Sum256([]byte(peer))
 	start := now.UTC().Truncate(time.Minute).Unix()
+
 	var attempts int
 	err := s.db.QueryRowContext(ctx, `
  INSERT INTO webui_login_attempts(peer_hash,window_start,attempts) VALUES(?,?,1)
@@ -30,6 +32,7 @@ func (s *Store) allowLoginAt(ctx context.Context, peer string, now time.Time) (b
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
+
 	return err == nil && attempts <= loginAttemptsPerMinute, err
 }
 
