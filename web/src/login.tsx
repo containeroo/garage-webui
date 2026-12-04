@@ -1,5 +1,5 @@
 import { CredentialKind } from "./domain";
-import type { FormEvent } from "react";
+import type { SubmitEvent } from "react";
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Brand } from "./components/brand";
@@ -15,7 +15,7 @@ export function Login({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // submitLogin verifies the selected Garage credentials and retrieves the resulting session.
-  async function submitLogin(event: FormEvent<HTMLFormElement>) {
+  async function submitLogin(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
@@ -114,3 +114,4 @@ export function Login({
     </div>
   );
 }
+

@@ -1,89 +1,103 @@
 import { AdminOperation } from "../admin-operation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { get, type Bucket, type BucketDetails } from "../api";
 
-/** Complete storage and object counters for the bucket usage summary. */
-export type UsageTotals = {
-  /** Total stored bytes across all successfully loaded buckets. */
+/** Loading state for Garage's authoritative per-bucket usage counters. */
+export type BucketUsage =
+  | { status: "loading" }
+  | { status: "unavailable" }
+  | { status: "ready"; bytes: number; objects: number };
+
+/** Usage is shared across the overview, bucket table, and bucket root. */
+export type BucketUsageMap = Record<string, BucketUsage>;
+
+// validUsage accepts real zeroes but rejects missing or malformed Garage counters.
+function validUsage(
+  bucket: BucketDetails,
+  id: string,
+): bucket is BucketDetails & {
   bytes: number;
-  /** Total stored objects across all successfully loaded buckets. */
   objects: number;
-};
-
-/** Bucket metadata whose required usage counters have been validated. */
-type BucketUsage = BucketDetails & UsageTotals;
-
-// hasUsageCounters rejects incomplete, negative, or non-finite usage data from Garage.
-function hasUsageCounters(bucket: BucketDetails): bucket is BucketUsage {
+} {
   return (
     !!bucket &&
-    typeof bucket.id === "string" &&
+    bucket.id === id &&
     typeof bucket.bytes === "number" &&
-    Number.isFinite(bucket.bytes) &&
+    Number.isSafeInteger(bucket.bytes) &&
     bucket.bytes >= 0 &&
     typeof bucket.objects === "number" &&
-    Number.isFinite(bucket.objects) &&
+    Number.isSafeInteger(bucket.objects) &&
     bucket.objects >= 0
   );
 }
 
-// useBucketUsage loads usage in bounded batches and discards work after navigation or refresh.
+// useBucketUsage progressively loads bounded, cancelable Garage metadata requests.
+// Its workspace owner stays mounted across navigation, so rows are not refetched on tab changes.
 export function useBucketUsage(
   buckets: Bucket[],
   loaded: boolean,
-  busy: boolean,
-  onTotals: (totals: UsageTotals | undefined) => void,
+  allowed: boolean,
 ) {
-  const [data, setData] = useState<BucketUsage[]>();
-  const [failed, setFailed] = useState(false);
+  const [usage, setUsage] = useState<BucketUsageMap>({});
 
   useEffect(() => {
-    if (!loaded || busy) return;
+    if (!loaded || !allowed) {
+      setUsage({});
+      return;
+    }
     const controller = new AbortController();
-    setData(undefined);
-    onTotals(undefined);
-    setFailed(false);
+    const pending: BucketUsageMap = Object.fromEntries(
+      buckets.map((bucket) => [bucket.id, { status: "loading" as const }]),
+    );
+    setUsage(pending);
 
-    // load limits concurrent API requests while requiring complete data for aggregate totals.
-    async function load() {
-      const usage: BucketUsage[] = [];
-      const concurrency = 6;
-      for (let offset = 0; offset < buckets.length; offset += concurrency) {
-        if (controller.signal.aborted) return;
-        const batch = await Promise.all(
-          buckets
-            .slice(offset, offset + concurrency)
-            .map((bucket) =>
-              get<BucketDetails>(
-                AdminOperation.GetBucketInfo,
-                `?id=${encodeURIComponent(bucket.id)}`,
-                { signal: controller.signal },
-              ),
-            ),
-        );
-        for (const bucket of batch) {
-          if (!hasUsageCounters(bucket)) throw new Error("invalid usage data");
-          usage.push(bucket);
+    let next = 0;
+    async function worker() {
+      while (!controller.signal.aborted) {
+        const index = next++;
+        if (index >= buckets.length) return;
+        const id = buckets[index].id;
+        let result: BucketUsage;
+        try {
+          const response = await get<BucketDetails>(
+            AdminOperation.GetBucketInfo,
+            `?id=${encodeURIComponent(id)}`,
+            { signal: controller.signal },
+          );
+          result = validUsage(response, id)
+            ? {
+                status: "ready",
+                bytes: response.bytes,
+                objects: response.objects,
+              }
+            : { status: "unavailable" };
+        } catch {
+          result = { status: "unavailable" };
         }
+        if (controller.signal.aborted) return;
+        setUsage((current) => ({ ...current, [id]: result }));
       }
-      if (controller.signal.aborted) return;
-      setData(usage);
-      onTotals(
-        usage.reduce(
-          (totals, bucket) => ({
-            bytes: totals.bytes + bucket.bytes,
-            objects: totals.objects + bucket.objects,
-          }),
-          { bytes: 0, objects: 0 },
-        ),
-      );
     }
 
-    void load().catch(() => {
-      if (!controller.signal.aborted) setFailed(true);
-    });
+    void Promise.all(
+      Array.from({ length: Math.min(6, buckets.length) }, () => worker()),
+    );
     return () => controller.abort();
-  }, [buckets, loaded, busy, onTotals]);
+  }, [buckets, loaded, allowed]);
 
-  return { data, failed };
+  // Aggregate only when every bucket has a valid result; partial sums are misleading.
+  const totals = useMemo(() => {
+    if (!loaded || !allowed) return undefined;
+    let bytes = 0;
+    let objects = 0;
+    for (const bucket of buckets) {
+      const entry = usage[bucket.id];
+      if (entry?.status !== "ready") return undefined;
+      bytes += entry.bytes;
+      objects += entry.objects;
+    }
+    return { bytes, objects };
+  }, [usage, buckets, loaded, allowed]);
+
+  return { usage, totals };
 }

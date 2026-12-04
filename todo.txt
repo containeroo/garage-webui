@@ -1,0 +1,5 @@
+add a spinner during loading for overview as well
+
+in access keys "Edit access key" is not so nice, how would you display it.
+
+in navbar, "background operations" should not wrap the line

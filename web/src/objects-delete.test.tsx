@@ -366,7 +366,7 @@ test("read-only browsing never offers folder deletion", async () => {
     nextToken: "",
   });
   renderObjects(false);
-  await screen.findByRole("button", { name: /backups\// });
+  await screen.findByRole("button", { name: "backups/" });
   expect(
     screen.queryByRole("checkbox", { name: "Select folder backups/" }),
   ).toBeNull();
@@ -394,3 +394,4 @@ test("failed scheduling presents the error without deleting objects", async () =
     "cannot queue deletion",
   );
 });
+

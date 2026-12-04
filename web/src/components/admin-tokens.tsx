@@ -1,5 +1,5 @@
 import { AdminOperation } from "../admin-operation";
-import type { FormEvent } from "react";
+import type { SubmitEvent } from "react";
 import { useCallback, useEffect, useState } from "react";
 import {
   Plus,
@@ -172,7 +172,7 @@ export function AdminTokens({
   }
 
   // submitToken validates privileged scopes before saving the admin token and revealing any new secret.
-  async function submitToken(event: FormEvent<HTMLFormElement>) {
+  async function submitToken(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (editing === undefined || (editing && !editing.id) || busy) return;
     setBusy(true);
@@ -519,3 +519,4 @@ export function AdminTokens({
     </>
   );
 }
+

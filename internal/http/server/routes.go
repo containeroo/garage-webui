@@ -105,9 +105,17 @@ func (s *Server) Handler() http.Handler {
 		Transport:     searchTransport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
+	listingReader := s3.NewListingReader(searchClient)
 	mux.Handle(http.MethodPost+" /api/objects/search",
 		httpkitmiddleware.Chain(
-			endpoint.SearchObjects(s.objects, s3.NewListingReader(searchClient)),
+			endpoint.SearchObjects(s.objects, listingReader),
+			policies.Authenticate,
+			policies.Mutation,
+		))
+
+	mux.Handle(http.MethodPost+" /api/objects/statistics",
+		httpkitmiddleware.Chain(
+			endpoint.FolderStatistics(s.objects, listingReader),
 			policies.Authenticate,
 			policies.Mutation,
 		))

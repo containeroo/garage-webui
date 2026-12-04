@@ -1,6 +1,7 @@
 import { fetchS3, s3AccessError } from "./s3-request";
 import { ObjectAction } from "./domain";
-import { request, responseProblem } from "./api";
+import { request } from "./api";
+import { streamNDJSON } from "./ndjson";
 import { abortMultipart } from "./multipart";
 
 /** A backend operation URL or an explicitly requested signed S3 transfer. */
@@ -224,86 +225,63 @@ export async function streamSearchObjects(
   signal: AbortSignal,
   onBatch: (batch: SearchBatch) => void,
 ): Promise<void> {
-  const response = await fetch(new URL("api/objects/search", document.baseURI), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ bucketId, prefix, query }),
+  return streamNDJSON(
+    "api/objects/search",
+    { bucketId, prefix, query },
     signal,
-  });
-  if (!response.ok) throw await responseProblem(response);
-  if (!response.body) throw new Error("search response does not support streaming");
+    "search",
+    (event) => {
+      if (
+        event.type !== "batch" ||
+        !Array.isArray(event.items) ||
+        typeof event.scanned !== "number" ||
+        !Number.isSafeInteger(event.scanned) ||
+        event.scanned < 0
+      )
+        throw new Error("invalid search stream event");
+      onBatch({ items: event.items as ObjectItem[], scanned: event.scanned });
+    },
+  );
+}
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  const maxLineLength = 8 * 1024 * 1024;
-  let pending = "";
-  let completed = false;
+/** Recursive totals for a virtual S3 folder, updated on every listing page. */
+export type FolderStatistics = {
+  bytes: number;
+  objects: number;
+  lastModified: string;
+};
 
-  // handleLine validates the event envelope before forwarding any result to React.
-  function handleLine(line: string) {
-    if (!line.trim()) return;
-    const event: unknown = JSON.parse(line);
-    if (!event || typeof event !== "object" || !("type" in event)) {
-      throw new Error("invalid search stream event");
-    }
-    if (completed) throw new Error("unexpected search event after completion");
-    if (event.type === "done") {
-      completed = true;
-      return;
-    }
-    if (event.type === "error") {
-      throw new Error(
-        "message" in event && typeof event.message === "string"
-          ? event.message
-          : "cannot search objects",
-      );
-    }
-    if (
-      event.type !== "batch" ||
-      !("items" in event) ||
-      !Array.isArray(event.items) ||
-      !("scanned" in event) ||
-      typeof event.scanned !== "number" ||
-      !Number.isSafeInteger(event.scanned) ||
-      event.scanned < 0
-    ) {
-      throw new Error("invalid search stream event");
-    }
-    onBatch({ items: event.items as ObjectItem[], scanned: event.scanned });
-  }
-
-  // consumeLines parses complete NDJSON records while preserving split UTF-8 and JSON lines.
-  function consumeLines() {
-    let newline = pending.indexOf("\n");
-    while (newline !== -1) {
-      if (newline > maxLineLength) throw new Error("search event is too large");
-      handleLine(pending.slice(0, newline));
-      pending = pending.slice(newline + 1);
-      newline = pending.indexOf("\n");
-    }
-    if (pending.length > maxLineLength) throw new Error("search event is too large");
-  }
-
-  let finished = false;
-  try {
-    while (true) {
-      signal.throwIfAborted();
-      const { value, done } = await reader.read();
-      if (done) break;
-      pending += decoder.decode(value, { stream: true });
-      consumeLines();
-    }
-    pending += decoder.decode();
-    consumeLines();
-    if (pending.trim()) handleLine(pending);
-    signal.throwIfAborted();
-    if (!completed) throw new Error("search stream ended before completion");
-    finished = true;
-  } finally {
-    // Abort a broken stream so Garage does not keep scanning after a parse failure.
-    if (!finished) await reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
+/** streamFolderStatistics receives only cumulative metadata, never object keys. */
+export function streamFolderStatistics(
+  bucketId: string,
+  prefix: string,
+  signal: AbortSignal,
+  onProgress: (totals: FolderStatistics) => void,
+): Promise<void> {
+  return streamNDJSON(
+    "api/objects/statistics",
+    { bucketId, prefix },
+    signal,
+    "folder statistics",
+    (event) => {
+      if (
+        event.type !== "progress" ||
+        typeof event.bytes !== "number" ||
+        !Number.isSafeInteger(event.bytes) ||
+        event.bytes < 0 ||
+        typeof event.objects !== "number" ||
+        !Number.isSafeInteger(event.objects) ||
+        event.objects < 0 ||
+        typeof event.lastModified !== "string"
+      )
+        throw new Error("invalid folder statistics stream event");
+      onProgress({
+        bytes: event.bytes,
+        objects: event.objects,
+        lastModified: event.lastModified,
+      });
+    },
+  );
 }
 
 // transfer is the shared browser-to-Garage request primitive for all file uploads.

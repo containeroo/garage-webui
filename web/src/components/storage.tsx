@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { short, type Bucket } from "../api";
 import { BucketTab } from "../domain";
+import { type BucketUsageMap } from "../hooks/use-bucket-usage";
+import { formatBytes } from "../lib/format";
 
 /** Metric renders a labeled workspace summary with an optional health indicator. */
 export function Metric({
@@ -45,6 +47,7 @@ export function Metric({
 /** BucketRows renders loading, empty, and navigable bucket-list states. */
 export function BucketRows({
   buckets,
+  usage,
   onSelect,
   loaded,
   loading,
@@ -52,6 +55,8 @@ export function BucketRows({
 }: {
   /** Buckets accessible to the current credential. */
   buckets: Bucket[];
+  /** Progressive per-bucket usage, unavailable for S3-only credentials. */
+  usage: BucketUsageMap;
   /** Opens the chosen bucket and optional detail tab. */
   onSelect: (b: Bucket, tab?: BucketTab) => void;
   /** Whether the initial resource list loaded successfully. */
@@ -77,49 +82,65 @@ export function BucketRows({
       <div className="table-head bucket-columns">
         <span>BUCKET NAME</span>
         <span>BUCKET ID</span>
+        <span>SIZE</span>
+        <span>OBJECTS</span>
         <span>CREATED</span>
         <span className="bucket-actions-heading">ACTIONS</span>
       </div>
-      {buckets.map((bucket) => (
-        <div className="table-row bucket-columns" key={bucket.id}>
-          <button
-            className="item-name bucket-name-button"
-            onClick={() => onSelect(bucket, BucketTab.Browse)}
-          >
-            <div className="item-icon">
-              <Database size={16} />
+      {buckets.map((bucket) => {
+        const statistics = usage[bucket.id];
+        const fallback = statistics?.status === "loading" ? "Loading…" : "—";
+        return (
+          <div className="table-row bucket-columns" key={bucket.id}>
+            <button
+              className="item-name bucket-name-button"
+              onClick={() => onSelect(bucket, BucketTab.Browse)}
+            >
+              <div className="item-icon">
+                <Database size={16} />
+              </div>
+              <strong>{bucket.globalAliases?.[0] || "Unnamed bucket"}</strong>
+            </button>
+            <code>{short(bucket.id)}</code>
+            <span>
+              {statistics?.status === "ready"
+                ? formatBytes(statistics.bytes)
+                : fallback}
+            </span>
+            <span>
+              {statistics?.status === "ready"
+                ? statistics.objects.toLocaleString()
+                : fallback}
+            </span>
+            <span>
+              {bucket.created
+                ? new Date(bucket.created).toLocaleDateString()
+                : "—"}
+            </span>
+            <div className="bucket-actions">
+              {(
+                [
+                  ["Overview", BucketTab.Overview, LayoutDashboard],
+                  ["Permissions", BucketTab.Permissions, LockKeyhole],
+                  ["Manage objects", BucketTab.Browse, FolderOpen],
+                ] as const
+              )
+                .filter(([, tab]) => !browseOnly || tab === BucketTab.Browse)
+                .map(([label, tab, Icon]) => (
+                  <button
+                    key={tab}
+                    className="icon-button"
+                    title={label}
+                    aria-label={`${label}: ${bucket.globalAliases?.[0] || bucket.id}`}
+                    onClick={() => onSelect(bucket, tab)}
+                  >
+                    <Icon size={16} />
+                  </button>
+                ))}
             </div>
-            <strong>{bucket.globalAliases?.[0] || "Unnamed bucket"}</strong>
-          </button>
-          <code>{short(bucket.id)}</code>
-          <span>
-            {bucket.created
-              ? new Date(bucket.created).toLocaleDateString()
-              : "—"}
-          </span>
-          <div className="bucket-actions">
-            {(
-              [
-                ["Overview", BucketTab.Overview, LayoutDashboard],
-                ["Permissions", BucketTab.Permissions, LockKeyhole],
-                ["Manage objects", BucketTab.Browse, FolderOpen],
-              ] as const
-            )
-              .filter(([, tab]) => !browseOnly || tab === BucketTab.Browse)
-              .map(([label, tab, Icon]) => (
-                <button
-                  key={tab}
-                  className="icon-button"
-                  title={label}
-                  aria-label={`${label}: ${bucket.globalAliases?.[0] || bucket.id}`}
-                  onClick={() => onSelect(bucket, tab)}
-                >
-                  <Icon size={16} />
-                </button>
-              ))}
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

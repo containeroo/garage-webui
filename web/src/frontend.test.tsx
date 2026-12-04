@@ -75,8 +75,7 @@ test("bounds usage requests and only publishes complete aggregate totals", async
     globalAliases: [],
     created: "",
   }));
-  const totals = vi.fn();
-  const hook = renderHook(() => useBucketUsage(buckets, true, false, totals));
+  const hook = renderHook(() => useBucketUsage(buckets, true, true));
   expect(pending).toHaveLength(6);
   await act(async () => {
     pending
@@ -86,7 +85,12 @@ test("bounds usage requests and only publishes complete aggregate totals", async
       );
   });
   expect(pending).toHaveLength(8);
-  expect(totals).not.toHaveBeenCalledWith({ bytes: 60, objects: 6 });
+  expect(hook.result.current.totals).toBeUndefined();
+  expect(hook.result.current.usage["0"]).toEqual({
+    status: "ready",
+    bytes: 10,
+    objects: 1,
+  });
   await act(async () => {
     pending
       .slice(6)
@@ -94,8 +98,8 @@ test("bounds usage requests and only publishes complete aggregate totals", async
         resolve(json({ id: String(index + 6), bytes: 10, objects: 1 })),
       );
   });
-  expect(hook.result.current.data).toHaveLength(8);
-  expect(totals).toHaveBeenLastCalledWith({ bytes: 80, objects: 8 });
+  expect(Object.keys(hook.result.current.usage)).toHaveLength(8);
+  expect(hook.result.current.totals).toEqual({ bytes: 80, objects: 8 });
 });
 
 test("preserves Headers objects, tuple headers, and caller content types", async () => {
@@ -291,4 +295,15 @@ test("ignores dropped files while an upload owns the queue", async () => {
   expect(screen.queryByText("second.txt")).toBeNull();
   expect(transfer).toHaveBeenCalledOnce();
   expect(uploaded).toHaveBeenCalledOnce();
+});
+
+test("bucket usage skips the Admin API when credentials lack GetBucketInfo", () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const hook = renderHook(() =>
+    useBucketUsage([{ id: "one", globalAliases: [] }], true, false),
+  );
+  expect(hook.result.current.usage).toEqual({});
+  expect(hook.result.current.totals).toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
 });

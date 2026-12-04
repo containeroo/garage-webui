@@ -43,7 +43,7 @@ func (s *Service) StreamSearch(
 		return s.streamSearchPrefix(ctx, kind, input, input.Prefix, reader, emit, false)
 	}
 
-	return s.streamSearchConcurrent(ctx, kind, input, reader, emit)
+	return s.streamListingConcurrent(ctx, kind, input, reader, emit)
 }
 
 // searchPartition scans a recursive subtree while skipping objects already
@@ -53,9 +53,9 @@ type searchPartition struct {
 	rootPrefix string
 }
 
-// streamSearchConcurrent runs discovery and S3 scanners as a producer/consumer
-// pipeline. The shared callback lock prevents simultaneous HTTP response writes.
-func (s *Service) streamSearchConcurrent(
+// streamListingConcurrent traverses object pages for both filename search and
+// folder statistics. Discovery and workers share a bounded, serialized emitter.
+func (s *Service) streamListingConcurrent(
 	parent context.Context,
 	kind credential.Kind,
 	input SearchInput,

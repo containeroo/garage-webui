@@ -1,43 +1,38 @@
 import { short, type Bucket } from "../api";
-import { useBucketUsage } from "../hooks/use-bucket-usage";
+import { type BucketUsageMap } from "../hooks/use-bucket-usage";
 import { formatBytes } from "../lib/format";
 
-/** Usage loads bucket usage summaries and reports aggregate storage and object counts. */
+/** Usage presents already-fetched workspace bucket metadata without additional requests. */
 export function Usage({
   buckets,
   loaded,
-  busy,
+  usage,
   onSelect,
-  onTotals,
   onViewAll,
 }: {
   /** Buckets accessible to the current credential. */
   buckets: Bucket[];
-  /** Whether the initial resource list loaded successfully. */
+  /** Whether the initial bucket list loaded successfully. */
   loaded: boolean;
-  /** Whether a request or mutation is currently in progress. */
-  busy: boolean;
+  /** Progressive, credential-scoped usage loaded by the workspace. */
+  usage: BucketUsageMap;
   /** Opens the chosen bucket and optional detail tab. */
   onSelect: (bucket: Bucket) => void;
   /** Navigates from the summary to the full bucket list. */
   onViewAll: () => void;
-  /** Reports aggregate usage, or undefined while usage is unavailable. */
-  onTotals: (
-    totals:
-      | {
-          /** Total stored object bytes. */
-          bytes: number;
-          /** Total number of stored objects. */
-          objects: number;
-        }
-      | undefined,
-  ) => void;
 }) {
-  const { data, failed } = useBucketUsage(buckets, loaded, busy, onTotals);
-  const sorted = [...(data || [])].sort(
-    (a, b) => (b.bytes || 0) - (a.bytes || 0),
-  );
-  const max = sorted[0]?.bytes || 0;
+  const sorted = [...buckets].sort((a, b) => {
+    const left = usage[a.id];
+    const right = usage[b.id];
+    return (
+      (right?.status === "ready" ? right.bytes : -1) -
+      (left?.status === "ready" ? left.bytes : -1)
+    );
+  });
+  const max = sorted.reduce((largest, bucket) => {
+    const entry = usage[bucket.id];
+    return entry?.status === "ready" ? Math.max(largest, entry.bytes) : largest;
+  }, 0);
   return (
     <section className="panel usage-panel">
       <div className="panel-head">
@@ -46,41 +41,51 @@ export function Usage({
           View all
         </button>
       </div>
-      {failed ? (
-        <p className="usage-message">
-          Usage unavailable. Refresh to try again.
-        </p>
-      ) : !data ? (
-        <p className="usage-message">Loading usage…</p>
-      ) : !data.length ? (
+      {!loaded ? (
+        <p className="usage-message">Loading buckets…</p>
+      ) : !buckets.length ? (
         <p className="usage-message">No buckets yet.</p>
       ) : (
         <div className="usage-list">
-          {sorted.map((b) => (
-            <button
-              key={b.id}
-              className="usage-row"
-              onClick={() => {
-                const bucket = buckets.find((item) => item.id === b.id);
-                if (bucket) onSelect(bucket);
-              }}
-            >
-              <span className="usage-name" title={b.globalAliases?.[0] || b.id}>
-                {b.globalAliases?.[0] || short(b.id)}
-              </span>
-              <span className="usage-track">
+          {sorted.map((bucket) => {
+            const entry = usage[bucket.id];
+            const bytes = entry?.status === "ready" ? entry.bytes : 0;
+            return (
+              <button
+                key={bucket.id}
+                className="usage-row"
+                onClick={() => onSelect(bucket)}
+              >
                 <span
-                  style={{
-                    width: `${max ? Math.max(1, ((b.bytes || 0) / max) * 100) : 0}%`,
-                  }}
-                />
-              </span>
-              <span className="usage-values">
-                <strong>{formatBytes(b.bytes || 0)}</strong>
-                <span>{(b.objects || 0).toLocaleString()} objects</span>
-              </span>
-            </button>
-          ))}
+                  className="usage-name"
+                  title={bucket.globalAliases?.[0] || bucket.id}
+                >
+                  {bucket.globalAliases?.[0] || short(bucket.id)}
+                </span>
+                <span className="usage-track">
+                  <span
+                    style={{
+                      width: `${max ? Math.max(1, (bytes / max) * 100) : 0}%`,
+                    }}
+                  />
+                </span>
+                <span className="usage-values">
+                  {entry?.status === "ready" ? (
+                    <>
+                      <strong>{formatBytes(entry.bytes)}</strong>
+                      <span>{entry.objects.toLocaleString()} objects</span>
+                    </>
+                  ) : (
+                    <span>
+                      {entry?.status === "unavailable"
+                        ? "Unavailable"
+                        : "Loading…"}
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
     </section>

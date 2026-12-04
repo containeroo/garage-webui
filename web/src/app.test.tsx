@@ -48,7 +48,7 @@ test("shows selected object details and clears them when navigating folders", as
   const details = screen.getByRole("complementary", { name: "Object details" });
   expect(within(details).getAllByText("report.txt").length).toBeGreaterThan(0);
   expect(within(details).getByText(/1,200 bytes/)).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: /backups\// }));
+  await user.click(screen.getByRole("button", { name: "backups/" }));
   expect(within(details).getByText("Details")).toBeTruthy();
 });
 
@@ -416,4 +416,28 @@ test("ignores an invalid cached theme", async () => {
   render(<App />);
   await screen.findByRole("heading", { name: "Sign in to Garage" });
   expect(document.documentElement.dataset.theme).toBeUndefined();
+});
+
+
+test("bucket table renders immediately and progressively loads authoritative usage", async () => {
+  let finish!: (result: Response) => void;
+  const usage = new Promise<Response>((resolve) => { finish = resolve; });
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const path = String(input);
+    if (path.endsWith("/api/session")) return json(session("alice"));
+    if (path.includes("ListBuckets")) return json([{ id: "bucket-1", globalAliases: ["archive"], created: "2026-10-16T00:00:00Z" }]);
+    if (path.includes("GetBucketInfo")) return usage;
+    if (path.includes("ListKeys")) return json([]);
+    return json({ status: "healthy" });
+  }));
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Buckets" }));
+  expect(await screen.findByText("archive")).toBeTruthy();
+  expect(screen.getAllByText("Loading…").length).toBeGreaterThan(0);
+  await act(async () => {
+    finish(json({ id: "bucket-1", bytes: 1234, objects: 42, globalAliases: ["archive"] }));
+    await Promise.resolve();
+  });
+  expect(await screen.findByText("42")).toBeTruthy();
+  expect(await screen.findByText("1.2 kB")).toBeTruthy();
 });

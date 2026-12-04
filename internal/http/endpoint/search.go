@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/containeroo/garage-webui/internal/application/objects"
 	"github.com/containeroo/garage-webui/internal/http/middleware"
@@ -74,24 +73,7 @@ func SearchObjects(services ObjectServices, reader objects.ListingReader) http.H
 			return
 		}
 
-		controller := http.NewResponseController(w)
-		started := false
-		// send serializes each page separately and flushes it to the connected browser.
-		send := func(event searchEvent) error {
-			if !started {
-				// Search scans may exceed the general HTTP write timeout.
-				// Cancellation remains tied to the request context and disconnection.
-				_ = controller.SetWriteDeadline(time.Time{})
-				w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
-				w.Header().Set("Cache-Control", "no-store, no-transform")
-				w.Header().Set("X-Accel-Buffering", "no")
-				started = true
-			}
-			if err := json.NewEncoder(w).Encode(event); err != nil {
-				return err
-			}
-			return controller.Flush()
-		}
+		stream := newNDJSONStream(w)
 
 		err = service.StreamSearch(r.Context(), id.Credential.Kind, objects.SearchInput{
 			BucketID:     input.BucketID,
@@ -103,20 +85,20 @@ func SearchObjects(services ObjectServices, reader objects.ListingReader) http.H
 			for _, item := range batch.Items {
 				items = append(items, searchItem{Key: item.Key, Size: item.Size, Modified: item.Modified})
 			}
-			return send(searchEvent{Type: "batch", Items: items, Scanned: batch.Scanned})
+			return stream.Send(searchEvent{Type: "batch", Items: items, Scanned: batch.Scanned})
 		})
 		if err != nil {
 			if r.Context().Err() != nil {
 				return
 			}
-			if !started {
+			if !stream.started {
 				httpresponse.Problem(w, transferErrorStatus(err), "cannot search objects")
 				return
 			}
-			_ = send(searchEvent{Type: "error", Message: "cannot search objects"})
+			_ = stream.Send(searchEvent{Type: "error", Message: "cannot search objects"})
 			return
 		}
 
-		_ = send(searchEvent{Type: "done"})
+		_ = stream.Send(searchEvent{Type: "done"})
 	}
 }

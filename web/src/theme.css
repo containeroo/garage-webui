@@ -2015,3 +2015,59 @@ button:disabled {
     gap: 8px;
   }
 }
+
+/* Lightweight bucket and folder statistics never delay normal listings. */
+.table .bucket-columns {
+  grid-template-columns: minmax(140px, 1.5fr) minmax(90px, 1fr) minmax(
+      72px,
+      0.65fr
+    ) minmax(64px, 0.6fr) minmax(92px, 0.8fr) auto;
+}
+.explorer-root-usage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-bottom: 1px solid var(--theme-border-subtle, #f0f0f1);
+  color: var(--theme-text-tertiary, #71717a);
+  font-size: 12px;
+}
+.explorer-root-usage strong {
+  color: var(--theme-text-secondary, #52525b);
+  font-weight: 600;
+}
+.explorer-folder-scan-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 15px;
+  font-size: 12px;
+  color: var(--theme-text-tertiary, #71717a);
+  line-height: 1.5;
+}
+.explorer-folder-scan-note.object-error {
+  color: var(--theme-danger, #b91c1c);
+}
+@media (max-width: 900px) {
+  .table .bucket-columns {
+    grid-template-columns: minmax(140px, 1.5fr) minmax(72px, 0.6fr) minmax(
+        64px,
+        0.6fr
+      ) minmax(86px, 0.7fr) auto;
+  }
+  .table .bucket-columns > :nth-child(2) {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .table .bucket-columns {
+    grid-template-columns: minmax(140px, 1fr) minmax(64px, 0.6fr) auto;
+  }
+  .table .bucket-columns > :nth-child(3),
+  .table .bucket-columns > :nth-child(5) {
+    display: none;
+  }
+  .table .bucket-columns > :nth-child(4) {
+    display: block;
+  }
+}

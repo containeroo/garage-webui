@@ -1,6 +1,6 @@
 import { AdminOperation } from "./admin-operation";
 import { BucketTab, CredentialKind } from "./domain";
-import type { FormEvent } from "react";
+import type { SubmitEvent } from "react";
 import { errorMessage } from "./api";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -51,6 +51,7 @@ import { Metric, BucketRows, Empty } from "./components/storage";
 import { Sidebar } from "./components/sidebar";
 import { useWorkspaceData } from "./hooks/use-workspace-data";
 import { pageTitle } from "./lib/navigation";
+import { useBucketUsage } from "./hooks/use-bucket-usage";
 
 /** App supplies the shared dialog context around the authenticated console. */
 export function App() {
@@ -117,12 +118,6 @@ function Workspace({
   const [page, setPage] = useState<WorkspacePage>(
     session.mode === CredentialKind.Admin ? "overview" : "buckets",
   );
-  const [usageTotals, setUsageTotals] = useState<{
-    /** Total stored object bytes. */
-    bytes: number;
-    /** Total number of stored objects. */
-    objects: number;
-  }>();
   const {
     health,
     buckets,
@@ -135,6 +130,11 @@ function Workspace({
     setError,
     load,
   } = useWorkspaceData(session);
+  const { usage, totals: usageTotals } = useBucketUsage(
+    buckets,
+    bucketsLoaded,
+    allows(session, AdminOperation.GetBucketInfo),
+  );
   const [mutating, setMutating] = useState(false);
   const mutationPending = useRef(false);
   const bucketRequest = useRef<AbortController | null>(null);
@@ -213,7 +213,7 @@ function Workspace({
     if (deleted && kind === "Bucket") setDetails(undefined);
   }
   // submitResource creates a bucket or key, or grants bucket access, using the active workspace dialog.
-  async function submitResource(e: FormEvent<HTMLFormElement>) {
+  async function submitResource(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
     if (modal === "bucket")
@@ -358,9 +358,8 @@ function Workspace({
                     <Usage
                       buckets={buckets}
                       loaded={bucketsLoaded}
-                      busy={busy}
+                      usage={usage}
                       onSelect={showBucket}
-                      onTotals={setUsageTotals}
                       onViewAll={() => setPage("buckets")}
                     />
                     <section className="panel">
@@ -417,6 +416,7 @@ function Workspace({
                   <BucketRows
                     browseOnly={session.mode === CredentialKind.S3}
                     buckets={buckets}
+                    usage={usage}
                     onSelect={showBucket}
                     loaded={bucketsLoaded}
                     loading={!loaded || busy}
@@ -567,6 +567,7 @@ function Workspace({
                   canDelete={true}
                   enabled={session.uploadsEnabled}
                   refreshVersion={objectsVersion}
+                  bucketUsage={usage[details.id]}
                   onFolderChange={setUploadPrefix}
                   directTransfersEnabled={session.directTransfersEnabled}
                   onUpload={() => setUploadBucket(details)}
@@ -713,3 +714,4 @@ function Workspace({
     </div>
   );
 }
+

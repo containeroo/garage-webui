@@ -19,6 +19,8 @@ import {
   Eye,
   File,
   Folder,
+  Info,
+  HardDrive,
   LoaderCircle,
   MoveRight,
   RefreshCw,
@@ -30,6 +32,8 @@ import {
   deleteObject,
   listObjects,
   streamSearchObjects,
+  streamFolderStatistics,
+  type FolderStatistics,
   prepareOperation,
   signDirectOperation,
   type ObjectItem,
@@ -38,6 +42,7 @@ import {
 import { formatBinaryBytes as formatBytes } from "../lib/format";
 import { startDeletion } from "../jobs";
 import { searchPageItems } from "../search-results";
+import type { BucketUsage } from "../hooks/use-bucket-usage";
 
 const emptyPage: ObjectPage = { items: [], folders: [], nextToken: "" };
 
@@ -112,6 +117,7 @@ export function BucketObjects({
   canDelete,
   enabled,
   refreshVersion,
+  bucketUsage,
   onFolderChange,
   onUpload,
   directTransfersEnabled = false,
@@ -124,6 +130,8 @@ export function BucketObjects({
   enabled: boolean;
   /** Owner-controlled counter that invalidates the displayed listing. */
   refreshVersion: number;
+  /** Optional Garage Admin API totals for the bucket root. */
+  bucketUsage?: BucketUsage;
   /** Reports the newly selected folder prefix to the owner. */
   onFolderChange?: (prefix: string) => void;
   /** Opens the file-upload dialog for the selected folder. */
@@ -153,17 +161,90 @@ export function BucketObjects({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [activeItem, setActiveItem] = useState<ObjectItem>();
+  const [activeFolder, setActiveFolder] = useState("");
+  const [folderStatistics, setFolderStatistics] = useState<FolderStatistics>();
+  const [calculatedFolders, setCalculatedFolders] = useState<
+    Record<string, FolderStatistics>
+  >({});
+  const [folderStatisticsState, setFolderStatisticsState] = useState<
+    "idle" | "running" | "complete" | "cancelled" | "failed"
+  >("idle");
+  const [folderStatisticsError, setFolderStatisticsError] = useState("");
   const [preview, setPreview] = useState<Preview>();
   const [version, setVersion] = useState(0);
+  const folderStatisticsRequest = useRef<AbortController | null>(null);
   const previewRequest = useRef<AbortController | null>(null);
   const searchRequest = useRef<AbortController | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => () => previewRequest.current?.abort(), []);
+  useEffect(() => () => folderStatisticsRequest.current?.abort(), []);
 
   // clearPreview cancels a preview belonging to a deselected object or folder.
   function clearPreview() {
     previewRequest.current?.abort();
     setPreview(undefined);
+  }
+
+  /** clearFolderDetails cancels work that belongs to a deselected virtual folder. */
+  function clearFolderDetails() {
+    folderStatisticsRequest.current?.abort();
+    setActiveFolder("");
+    setFolderStatistics(undefined);
+    setFolderStatisticsState("idle");
+    setFolderStatisticsError("");
+  }
+
+  /** showFolderDetails selects a folder without navigating or starting an expensive scan. */
+  function showFolderDetails(folder: string) {
+    clearFolderDetails();
+    setActiveItem(undefined);
+    clearPreview();
+    setActiveFolder(folder);
+    const cached = calculatedFolders[folder];
+    if (cached) {
+      setFolderStatistics(cached);
+      setFolderStatisticsState("complete");
+    }
+  }
+
+  /** calculateFolderStatistics streams cumulative totals until done or cancelled. */
+  async function calculateFolderStatistics() {
+    if (!activeFolder || folderStatisticsState === "running") return;
+    const controller = new AbortController();
+    folderStatisticsRequest.current = controller;
+    setFolderStatistics(undefined);
+    setFolderStatisticsError("");
+    setFolderStatisticsState("running");
+    const folder = activeFolder;
+    let latest: FolderStatistics | undefined;
+    try {
+      await streamFolderStatistics(
+        bucketId,
+        folder,
+        controller.signal,
+        (totals) => {
+          if (!controller.signal.aborted) {
+            latest = totals;
+            setFolderStatistics(totals);
+          }
+        },
+      );
+      if (!controller.signal.aborted) {
+        if (latest) {
+          const complete = latest;
+          setCalculatedFolders((current) => ({
+            ...current,
+            [folder]: complete,
+          }));
+        }
+        setFolderStatisticsState("complete");
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setFolderStatisticsError(errorMessage(cause));
+        setFolderStatisticsState("failed");
+      }
+    }
   }
 
   const listPrefix = prefix;
@@ -249,6 +330,7 @@ export function BucketObjects({
     setSearchPage(0);
     setError("");
     setActiveItem(undefined);
+    clearFolderDetails();
     clearPreview();
     resetPage();
   }
@@ -268,6 +350,7 @@ export function BucketObjects({
     if (busy) return;
     setDeletionError("");
     setActiveItem(undefined);
+    clearFolderDetails();
     clearPreview();
     setPrefix(folder);
     setAppliedQuery("");
@@ -288,6 +371,8 @@ export function BucketObjects({
   }
   /** refresh retrieves the current view's authoritative data before updating its state. */
   function refresh() {
+    clearFolderDetails();
+    setCalculatedFolders({});
     setVersion((old) => old + 1);
   }
   /** displayedName removes the current folder prefix from an object's visible name. */
@@ -485,6 +570,7 @@ export function BucketObjects({
                   setAppliedQuery(query.trim());
                   resetPage();
                   setActiveItem(undefined);
+                  clearFolderDetails();
                   clearPreview();
                   refresh();
                 }}
@@ -536,6 +622,27 @@ export function BucketObjects({
                 </button>
               )}
             </div>
+            {!prefix && bucketUsage && (
+              <div
+                className="explorer-root-usage"
+                aria-label="Bucket statistics"
+              >
+                <HardDrive size={14} aria-hidden="true" />
+                {bucketUsage.status === "ready" ? (
+                  <span>
+                    Bucket total ·{" "}
+                    <strong>{formatBytes(bucketUsage.bytes)}</strong>
+                    <span aria-hidden="true"> · </span>
+                    <strong>{bucketUsage.objects.toLocaleString()}</strong>{" "}
+                    objects
+                  </span>
+                ) : bucketUsage.status === "loading" ? (
+                  <span>Loading bucket statistics…</span>
+                ) : (
+                  <span>Bucket statistics unavailable</span>
+                )}
+              </div>
+            )}
             <div className="explorer-options">
               <label>
                 Sort current page{" "}
@@ -687,7 +794,10 @@ export function BucketObjects({
                   />
                 )}
               {page.folders.map((folder) => (
-                <div key={folder} className="explorer-row explorer-folder">
+                <div
+                  key={folder}
+                  className={`explorer-row explorer-folder ${activeFolder === folder ? "active" : ""}`}
+                >
                   <span>
                     {canDelete && (
                       <input
@@ -707,9 +817,28 @@ export function BucketObjects({
                     <Folder size={17} />
                     <strong>{folder.slice(prefix.length)}</strong>
                   </button>
-                  <span>—</span>
-                  <span>—</span>
+                  <span>
+                    {calculatedFolders[folder]
+                      ? formatBytes(calculatedFolders[folder].bytes)
+                      : "—"}
+                  </span>
+                  <span>
+                    {calculatedFolders[folder]?.lastModified
+                      ? new Date(
+                          calculatedFolders[folder].lastModified,
+                        ).toLocaleString()
+                      : "—"}
+                  </span>
                   <span className="explorer-row-actions">
+                    <button
+                      type="button"
+                      className="icon-button"
+                      title="Folder details and statistics"
+                      aria-label={`Folder statistics: ${folder}`}
+                      onClick={() => showFolderDetails(folder)}
+                    >
+                      <Info size={16} />
+                    </button>
                     <ChevronRight size={16} />
                   </span>
                 </div>
@@ -733,6 +862,7 @@ export function BucketObjects({
                   <button
                     className="explorer-name"
                     onClick={() => {
+                      clearFolderDetails();
                       setActiveItem(item);
                       clearPreview();
                     }}
@@ -752,6 +882,7 @@ export function BucketObjects({
                       title="Preview"
                       disabled={busy}
                       onClick={() => {
+                        clearFolderDetails();
                         setActiveItem(item);
                         void openPreview(item);
                       }}
@@ -832,14 +963,16 @@ export function BucketObjects({
           <aside className="explorer-details" aria-label="Object details">
             <div className="explorer-details-head">
               <strong>
-                {activeItem ? displayedName(activeItem.key) : "Details"}
+                {activeFolder ||
+                  (activeItem ? displayedName(activeItem.key) : "Details")}
               </strong>
-              {activeItem && (
+              {(activeItem || activeFolder) && (
                 <button
                   className="icon-button"
-                  aria-label="Close object details"
+                  aria-label="Close details"
                   onClick={() => {
                     setActiveItem(undefined);
+                    clearFolderDetails();
                     clearPreview();
                   }}
                 >
@@ -847,7 +980,91 @@ export function BucketObjects({
                 </button>
               )}
             </div>
-            {activeItem ? (
+            {activeFolder ? (
+              <>
+                <div className="explorer-preview">
+                  <Folder size={48} strokeWidth={1.3} />
+                </div>
+                <dl className="explorer-metadata">
+                  <div>
+                    <dt>Path</dt>
+                    <dd>{activeFolder}</dd>
+                  </div>
+                  <div>
+                    <dt>Total size</dt>
+                    <dd>
+                      {folderStatistics
+                        ? `${formatBytes(folderStatistics.bytes)} (${folderStatistics.bytes.toLocaleString()} bytes)`
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Objects</dt>
+                    <dd>
+                      {folderStatistics
+                        ? folderStatistics.objects.toLocaleString()
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Last modified object</dt>
+                    <dd>
+                      {folderStatistics?.lastModified
+                        ? new Date(
+                            folderStatistics.lastModified,
+                          ).toLocaleString()
+                        : "—"}
+                    </dd>
+                  </div>
+                </dl>
+                {folderStatisticsState === "running" && (
+                  <p className="explorer-folder-scan-note" role="status">
+                    <LoaderCircle size={14} className="spin" /> Scanning…{" "}
+                    {folderStatistics?.objects.toLocaleString() || "0"} objects
+                  </p>
+                )}
+                {folderStatisticsState === "cancelled" && (
+                  <p className="explorer-folder-scan-note">
+                    Scan cancelled · totals are incomplete.
+                  </p>
+                )}
+                {folderStatisticsState === "failed" && (
+                  <p
+                    className="object-error explorer-folder-scan-note"
+                    role="alert"
+                  >
+                    {folderStatisticsError}
+                  </p>
+                )}
+                <div className="explorer-detail-actions">
+                  {folderStatisticsState === "running" ? (
+                    <button
+                      className="secondary"
+                      onClick={() => {
+                        folderStatisticsRequest.current?.abort();
+                        setFolderStatisticsState("cancelled");
+                      }}
+                    >
+                      Cancel calculation
+                    </button>
+                  ) : (
+                    <button
+                      className="secondary"
+                      onClick={() => void calculateFolderStatistics()}
+                    >
+                      <RefreshCw size={15} />{" "}
+                      {folderStatisticsState === "complete"
+                        ? "Recalculate"
+                        : "Calculate statistics"}
+                    </button>
+                  )}
+                </div>
+                <p className="explorer-folder-scan-note">
+                  Calculated on demand from Garage; results may change if other
+                  S3 clients modify objects.
+                </p>
+              </>
+            ) : activeItem ? (
               <>
                 <div className="explorer-preview">
                   <ObjectPreview preview={preview} item={activeItem} />

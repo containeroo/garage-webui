@@ -1,5 +1,5 @@
 import { AdminOperation } from "../admin-operation";
-import type { FormEvent } from "react";
+import type { SubmitEvent } from "react";
 import { useQuestions } from "./ui/questions";
 import { Activity, HardDrive, Network, ShieldCheck } from "lucide-react";
 import { Button } from "./ui/button";
@@ -186,7 +186,7 @@ export function Cluster({
   const ratio = (value?: number, total?: number) =>
     value == null || total == null ? "—" : `${value} / ${total}`;
   // connectNode connects the entered Garage RPC address and refreshes cluster membership.
-  function connectNode(e: FormEvent<HTMLFormElement>) {
+  function connectNode(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     void action(async () => {
       const result = await post<
@@ -205,7 +205,7 @@ export function Cluster({
   }
 
   // stageRedundancy validates a zone-redundancy choice and stages it for the next layout version.
-  function stageRedundancy(e: FormEvent<HTMLFormElement>) {
+  function stageRedundancy(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     const value =
       redundancy === "maximum" ? "maximum" : { atLeast: Number(redundancy) };
@@ -271,7 +271,7 @@ export function Cluster({
   }
 
   // stageAssignment validates node capacity and stages its storage or gateway role in the selected zone.
-  function stageAssignment(e: FormEvent<HTMLFormElement>) {
+  function stageAssignment(e: SubmitEvent<HTMLFormElement>) {
     if (!editing) return;
 
     e.preventDefault();
@@ -748,3 +748,4 @@ export function Cluster({
     </div>
   );
 }
+

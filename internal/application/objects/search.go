@@ -79,7 +79,8 @@ func (options searchPageOptions) excludesKey(key string) bool {
 	return options.excludeDirect && !strings.Contains(strings.TrimPrefix(key, options.rootPrefix), "/")
 }
 
-// searchPage fetches one authorized S3 page and matches its filenames.
+// searchPage fetches one authorized S3 page. An empty internal query selects
+// every object for folder statistics; public searches require a filename.
 func (s *Service) searchPage(
 	ctx context.Context,
 	kind credential.Kind,
@@ -124,9 +125,7 @@ func (s *Service) searchPage(
 		}
 
 		result.Scanned++
-		name := objectFilename(item.Key)
-
-		if strings.Contains(strings.ToLower(name), query) {
+		if query == "" || strings.Contains(strings.ToLower(objectFilename(item.Key)), query) {
 			result.Items = append(result.Items, item)
 		}
 	}
