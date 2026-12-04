@@ -1763,6 +1763,15 @@ button:disabled {
 }
 
 /* Access key details and bucket permission matrix. */
+.key-detail-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.key-detail-top code {
+  overflow-wrap: anywhere;
+}
 .key-editor {
   gap: 0;
   padding: 0;
@@ -1956,8 +1965,11 @@ button:disabled {
     display: none;
   }
   .permission-row {
-    grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     padding: 14px;
+  }
+  .permission-bucket {
+    grid-column: 1 / -1;
   }
   .permission-cell {
     gap: 4px;
@@ -2027,10 +2039,12 @@ button:disabled {
   }
 }
 
-
 /* Lightweight bucket and folder statistics never delay normal listings. */
 .table .bucket-columns {
-  grid-template-columns: minmax(140px, 1.5fr) minmax(90px, 1fr) minmax(72px, 0.65fr) minmax(64px, 0.6fr) minmax(92px, 0.8fr) auto;
+  grid-template-columns: minmax(140px, 1.5fr) minmax(90px, 1fr) minmax(
+      72px,
+      0.65fr
+    ) minmax(64px, 0.6fr) minmax(92px, 0.8fr) auto;
 }
 .explorer-root-usage {
   display: flex;
@@ -2057,9 +2071,20 @@ button:disabled {
 .explorer-folder-scan-note.object-error {
   color: var(--theme-danger, #b91c1c);
 }
+.explorer-statistics-actions {
+  display: flex;
+}
+.explorer-statistics-actions .secondary {
+  width: auto;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
 @media (max-width: 900px) {
   .table .bucket-columns {
-    grid-template-columns: minmax(140px, 1.5fr) minmax(72px, 0.6fr) minmax(64px, 0.6fr) minmax(86px, 0.7fr) auto;
+    grid-template-columns: minmax(140px, 1.5fr) minmax(72px, 0.6fr) minmax(
+        64px,
+        0.6fr
+      ) minmax(86px, 0.7fr) auto;
   }
   .table .bucket-columns > :nth-child(2) {
     display: none;

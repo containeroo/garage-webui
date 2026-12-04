@@ -1036,7 +1036,7 @@ export function BucketObjects({
                     {folderStatisticsError}
                   </p>
                 )}
-                <div className="explorer-detail-actions">
+                <div className="explorer-detail-actions explorer-statistics-actions">
                   {folderStatisticsState === "running" ? (
                     <button
                       className="secondary"

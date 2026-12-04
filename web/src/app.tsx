@@ -140,8 +140,8 @@ function Workspace({
     !loaded ||
     (bucketsLoaded &&
       canReadBucketUsage &&
-      buckets.some((bucket) =>
-        !usage[bucket.id] || usage[bucket.id].status === "loading",
+      buckets.some(
+        (bucket) => !usage[bucket.id] || usage[bucket.id].status === "loading",
       ));
   const [mutating, setMutating] = useState(false);
   const mutationPending = useRef(false);
@@ -434,95 +434,97 @@ function Workspace({
                 </section>
               )}
               {page === "jobs" && <BackgroundJobs />}
-              {page === "keys" && (
-                <section className="panel">
-                  <div className="panel-head">
-                    <div>
-                      <h2>
-                        All access keys{" "}
-                        <span className="count">{keys.length}</span>
-                      </h2>
-                    </div>
-                  </div>
-                  {!keysLoaded ? (
-                    <Empty
-                      text={
-                        !loaded || busy
-                          ? "Loading access keys…"
-                          : "Access keys unavailable"
-                      }
-                      detail={
-                        !loaded || busy
-                          ? "Please wait."
-                          : "Refresh to try again."
-                      }
-                    />
-                  ) : keys.length === 0 ? (
-                    <Empty
-                      text="No access keys yet"
-                      detail="Create an access key to grant access to your buckets."
-                    />
-                  ) : (
-                    <div className="table">
-                      <div className="table-head key-columns">
-                        <span>NAME</span>
-                        <span>ACCESS KEY ID</span>
-                        <span>STATUS</span>
-                        <span />
+              {page === "keys" &&
+                (editingKey ? (
+                  <KeySettings
+                    key={editingKey}
+                    keyId={editingKey}
+                    session={session}
+                    onChanged={() => void load()}
+                    onClose={() => setEditingKey(undefined)}
+                  />
+                ) : (
+                  <section className="panel">
+                    <div className="panel-head">
+                      <div>
+                        <h2>
+                          All access keys{" "}
+                          <span className="count">{keys.length}</span>
+                        </h2>
                       </div>
-                      {keys.map((key) => (
-                        <div className="table-row key-columns" key={key.id}>
-                          <div className="item-name">
-                            <div className="item-icon amber">
-                              <KeyRound size={16} />
-                            </div>
-                            <strong>{key.name || "Unnamed key"}</strong>
-                          </div>
-                          <code>{short(key.id)}</code>
-                          <span
-                            className={`badge ${key.expired ? "badge-expired" : ""}`}
-                          >
-                            {key.expired ? "Expired" : "Active"}
-                          </span>
-                          {session.mode === CredentialKind.Admin && (
-                            <div className="key-actions">
-                              <button
-                                type="button"
-                                className="secondary"
-                                disabled={
-                                  !allows(session, AdminOperation.GetKeyInfo)
-                                }
-                                onClick={() => setEditingKey(key.id)}
-                              >
-                                Edit
-                              </button>
-                              <button
-                                className="icon-button danger"
-                                disabled={
-                                  !allows(session, AdminOperation.DeleteKey)
-                                }
-                                title="Delete key"
-                                onClick={() => remove("Key", key.id, key.name)}
-                              >
-                                <Trash2 size={16} />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
                     </div>
-                  )}
-                  {editingKey && (
-                    <KeySettings
-                      key={editingKey}
-                      keyId={editingKey}
-                      session={session}
-                      onChanged={() => void load()}
-                      onClose={() => setEditingKey(undefined)}
-                    />
-                  )}
-                </section>
-              )}
+                    {!keysLoaded ? (
+                      <Empty
+                        text={
+                          !loaded || busy
+                            ? "Loading access keys…"
+                            : "Access keys unavailable"
+                        }
+                        detail={
+                          !loaded || busy
+                            ? "Please wait."
+                            : "Refresh to try again."
+                        }
+                      />
+                    ) : keys.length === 0 ? (
+                      <Empty
+                        text="No access keys yet"
+                        detail="Create an access key to grant access to your buckets."
+                      />
+                    ) : (
+                      <div className="table">
+                        <div className="table-head key-columns">
+                          <span>NAME</span>
+                          <span>ACCESS KEY ID</span>
+                          <span>STATUS</span>
+                          <span />
+                        </div>
+                        {keys.map((key) => (
+                          <div className="table-row key-columns" key={key.id}>
+                            <div className="item-name">
+                              <div className="item-icon amber">
+                                <KeyRound size={16} />
+                              </div>
+                              <strong>{key.name || "Unnamed key"}</strong>
+                            </div>
+                            <code>{short(key.id)}</code>
+                            <span
+                              className={`badge ${key.expired ? "badge-expired" : ""}`}
+                            >
+                              {key.expired ? "Expired" : "Active"}
+                            </span>
+                            {session.mode === CredentialKind.Admin && (
+                              <div className="key-actions">
+                                <button
+                                  type="button"
+                                  className="secondary"
+                                  disabled={
+                                    !allows(session, AdminOperation.GetKeyInfo)
+                                  }
+                                  onClick={() => setEditingKey(key.id)}
+                                >
+                                  View details
+                                </button>
+                                <button
+                                  className="icon-button danger"
+                                  disabled={
+                                    !allows(session, AdminOperation.DeleteKey)
+                                  }
+                                  title="Delete key"
+                                  onClick={() =>
+                                    remove("Key", key.id, key.name)
+                                  }
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                ))}
               {page === "tokens" && <AdminTokens session={session} />}
               {page === "profile" && (
                 <ProfileSettings session={session} theme={theme} />
@@ -724,4 +726,3 @@ function Workspace({
     </div>
   );
 }
-
