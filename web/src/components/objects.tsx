@@ -11,6 +11,9 @@ import {
   UploadCloud,
   X,
   CheckSquare,
+  CircleAlert,
+  CircleCheck,
+  CircleX,
   Copy,
   Download,
   Eye,
@@ -154,6 +157,7 @@ export function BucketObjects({
   const [version, setVersion] = useState(0);
   const previewRequest = useRef<AbortController | null>(null);
   const searchRequest = useRef<AbortController | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => () => previewRequest.current?.abort(), []);
 
   // clearPreview cancels a preview belonging to a deselected object or folder.
@@ -234,6 +238,30 @@ export function BucketObjects({
     }
     return () => controller.abort();
   }, [load, token, refreshVersion, version, appliedQuery, bucketId, prefix]);
+
+  /** clearSearch cancels the active scan and restores normal folder browsing. */
+  function clearSearch() {
+    searchRequest.current?.abort();
+    setQuery("");
+    setAppliedQuery("");
+    setScanned(0);
+    setSearchCancelled(false);
+    setSearchPage(0);
+    setError("");
+    setActiveItem(undefined);
+    clearPreview();
+    resetPage();
+  }
+
+  /** clearSearchInput clears a draft or resets the active search, then restores focus. */
+  function clearSearchInput() {
+    if (appliedQuery) {
+      clearSearch();
+    } else {
+      setQuery("");
+    }
+    searchInput.current?.focus();
+  }
 
   /** navigate changes folders and clears the previous page's selection and preview. */
   function navigate(folder: string) {
@@ -463,11 +491,23 @@ export function BucketObjects({
               >
                 <Search size={16} />
                 <input
+                  ref={searchInput}
                   aria-label="Search filenames recursively"
                   placeholder="Search filenames in this folder"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
+                {(query || appliedQuery) && (
+                  <button
+                    type="button"
+                    className="icon-button explorer-search-input-clear"
+                    aria-label="Clear search"
+                    title="Clear search"
+                    onClick={clearSearchInput}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                )}
                 <button
                   type="submit"
                   className="text-button"
@@ -547,6 +587,61 @@ export function BucketObjects({
                   </>
                 )}
             </div>
+            {appliedQuery && (
+              <div
+                className={`explorer-search-status${loading ? " is-searching" : ""}`}
+                aria-label="Search progress"
+              >
+                {loading ? (
+                  <LoaderCircle className="spin" size={14} aria-hidden="true" />
+                ) : searchCancelled ? (
+                  <CircleX size={14} aria-hidden="true" />
+                ) : error ? (
+                  <CircleAlert size={14} aria-hidden="true" />
+                ) : (
+                  <CircleCheck size={14} aria-hidden="true" />
+                )}
+                <span className="explorer-search-phase" role="status">
+                  {loading
+                    ? "Searching…"
+                    : searchCancelled
+                      ? "Cancelled"
+                      : error
+                        ? "Failed"
+                        : "Complete"}
+                </span>
+                <span className="explorer-search-counts">
+                  <span aria-hidden="true">·</span> {scanned.toLocaleString()}{" "}
+                  scanned
+                  <span aria-hidden="true"> · </span>
+                  {searchMatches.toLocaleString()} matches
+                </span>
+                <div className="explorer-search-actions">
+                  {loading && (
+                    <button
+                      type="button"
+                      className="text-button explorer-search-cancel"
+                      onClick={() => {
+                        searchRequest.current?.abort();
+                        setLoading(false);
+                        setSearchCancelled(true);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="icon-button explorer-search-clear"
+                    aria-label="Clear search filter"
+                    title="Clear search filter"
+                    onClick={clearSearch}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            )}
             {deletionProgress && (
               <p className="explorer-message" role="status">
                 {deletionProgress}
@@ -565,31 +660,9 @@ export function BucketObjects({
                 <span>Last modified</span>
                 <span />
               </div>
-              {loading && (
+              {loading && !appliedQuery && (
                 <p className="object-loading explorer-message" role="status">
-                  <LoaderCircle className="spin" size={16} />{" "}
-                  {appliedQuery
-                    ? `Searching… ${scanned.toLocaleString()} objects scanned`
-                    : "Loading objects…"}
-                  {appliedQuery && (
-                    <button
-                      className="text-button"
-                      onClick={() => {
-                        searchRequest.current?.abort();
-                        setLoading(false);
-                        setSearchCancelled(true);
-                      }}
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </p>
-              )}
-              {appliedQuery && !loading && !error && (
-                <p className="explorer-message" role="status">
-                  {searchCancelled ? "Search cancelled" : "Search complete"} ·{" "}
-                  {scanned.toLocaleString()} objects scanned ·{" "}
-                  {searchMatches.toLocaleString()} matches
+                  <LoaderCircle className="spin" size={16} /> Loading objects…
                 </p>
               )}
               {!loading &&
@@ -598,11 +671,17 @@ export function BucketObjects({
                 resultCount === 0 && (
                   <Empty
                     text={
-                      appliedQuery ? "No matches on this page" : "Nothing here"
+                      appliedQuery
+                        ? searchCancelled
+                          ? "No matches so far"
+                          : "No matches found"
+                        : "Nothing here"
                     }
                     detail={
                       appliedQuery
-                        ? "Try another search or folder."
+                        ? searchCancelled
+                          ? "Search stopped before all objects were scanned."
+                          : "Try another filename or folder."
                         : "Upload files to this folder."
                     }
                   />
