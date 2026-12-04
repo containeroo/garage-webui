@@ -43,7 +43,7 @@ export function Sidebar({
             ["overview", LayoutDashboard, "Overview"],
             ["cluster", Server, "Cluster"],
             ["buckets", Database, "Buckets"],
-            ["jobs", ListTodo, "Background operations"],
+            ["jobs", ListTodo, "Operations"],
             ["keys", KeyRound, "Access keys"],
           ] as const
         )
