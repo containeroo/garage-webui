@@ -280,7 +280,7 @@ test.describe.serial("Garage credentials and storage", () => {
     await expect(row).toBeVisible();
     await row.getByTitle("Preview").click();
     await expect(page.getByText("hello from playwright")).toBeVisible();
-    await page.getByRole("button", { name: "Close object details" }).click();
+    await page.getByRole("button", { name: "Close details" }).click();
     const downloadPromise = page.waitForEvent("download");
     await row.getByTitle("Download").click();
     expect((await downloadPromise).suggestedFilename()).toBe("hello.txt");
