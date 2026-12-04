@@ -31,6 +31,8 @@ type ObjectMetadata struct {
 type ListingPage struct {
 	// Items contains the objects in this listing page.
 	Items []ObjectMetadata
+	// Prefixes contains immediate child directories when listing with a delimiter.
+	Prefixes []string
 	// NextToken identifies the next page, or is empty at the end.
 	NextToken string
 }
@@ -58,8 +60,18 @@ type SearchResult struct {
 	Items []ObjectMetadata
 	// NextToken resumes scanning, or is empty when finished.
 	NextToken string
+	// Prefixes contains immediate child prefixes when listing with a delimiter.
+	Prefixes []string
 	// Scanned counts the objects inspected in this batch.
 	Scanned int
+}
+
+// searchPageOptions controls one listing request and excludes duplicate direct-root keys in a partition.
+type searchPageOptions struct {
+	recursive     bool
+	pageSize      int
+	rootPrefix    string
+	excludeDirect bool
 }
 
 // searchPage fetches one authorized S3 page and matches its filenames.
@@ -68,6 +80,7 @@ func (s *Service) searchPage(
 	kind credential.Kind,
 	input SearchInput,
 	query, cursor string,
+	options searchPageOptions,
 	reader ListingReader,
 ) (SearchResult, error) {
 	if err := ctx.Err(); err != nil {
@@ -79,7 +92,8 @@ func (s *Service) searchPage(
 		Action:       objectaction.List,
 		Prefix:       input.Prefix,
 		Continuation: cursor,
-		Recursive:    true,
+		Recursive:    options.recursive,
+		PageSize:     options.pageSize,
 	}, time.Now())
 	if err != nil {
 		return SearchResult{}, err
@@ -96,9 +110,13 @@ func (s *Service) searchPage(
 	result := SearchResult{
 		Items:     make([]ObjectMetadata, 0),
 		NextToken: page.NextToken,
-		Scanned:   len(page.Items),
+		Prefixes:  page.Prefixes,
 	}
 	for _, item := range page.Items {
+		if options.excludeDirect && !strings.Contains(strings.TrimPrefix(item.Key, options.rootPrefix), "/") {
+			continue
+		}
+		result.Scanned++
 		name := item.Key[strings.LastIndex(item.Key, "/")+1:]
 		if strings.Contains(strings.ToLower(name), query) {
 			result.Items = append(result.Items, item)
@@ -117,7 +135,7 @@ func (s *Service) Search(ctx context.Context, kind credential.Kind, input Search
 	cursor := input.Continuation
 	query := strings.ToLower(input.Query)
 	for range SearchBatchPages {
-		page, err := s.searchPage(ctx, kind, input, query, cursor, reader)
+		page, err := s.searchPage(ctx, kind, input, query, cursor, searchPageOptions{recursive: true}, reader)
 		if err != nil {
 			return SearchResult{}, err
 		}
@@ -130,44 +148,4 @@ func (s *Service) Search(ctx context.Context, kind credential.Kind, input Search
 	}
 	result.NextToken = cursor
 	return result, nil
-}
-
-// StreamSearch scans until completion and emits one bounded batch per S3 listing page.
-// The callback runs synchronously so client cancellation stops further Garage requests.
-func (s *Service) StreamSearch(
-	ctx context.Context,
-	kind credential.Kind,
-	input SearchInput,
-	reader ListingReader,
-	emit func(SearchResult) error,
-) error {
-	if strings.TrimSpace(input.Query) == "" || len(input.Query) > MaxSearchQueryBytes {
-		return ErrInvalid
-	}
-
-	cursor := input.Continuation
-	seen := map[string]struct{}{}
-	if cursor != "" {
-		seen[cursor] = struct{}{}
-	}
-	query := strings.ToLower(input.Query)
-	for {
-		page, err := s.searchPage(ctx, kind, input, query, cursor, reader)
-		if err != nil {
-			return err
-		}
-		if page.NextToken != "" {
-			if _, ok := seen[page.NextToken]; ok {
-				return errors.New("repeated listing cursor")
-			}
-			seen[page.NextToken] = struct{}{}
-		}
-		if err := emit(page); err != nil {
-			return err
-		}
-		cursor = page.NextToken
-		if cursor == "" {
-			return nil
-		}
-	}
 }

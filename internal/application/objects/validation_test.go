@@ -112,3 +112,24 @@ func TestValidObjectRequest(t *testing.T) {
 		assert.False(t, validObjectRequest(input), "%+v", input)
 	})
 }
+
+// TestSearchPageSize validates search-only S3 listing limits without changing browser listings.
+func TestSearchPageSize(t *testing.T) {
+	t.Parallel()
+	t.Run("max size", func(t *testing.T) {
+		t.Parallel()
+		assert.True(t, validObjectRequest(Request{BucketID: "bucket", Action: objectaction.List, PageSize: 1000}))
+	})
+	t.Run("too large", func(t *testing.T) {
+		t.Parallel()
+		assert.False(t, validObjectRequest(Request{BucketID: "bucket", Action: objectaction.List, PageSize: 1001}))
+	})
+	t.Run("negative", func(t *testing.T) {
+		t.Parallel()
+		assert.False(t, validObjectRequest(Request{BucketID: "bucket", Action: objectaction.List, PageSize: -1}))
+	})
+	t.Run("delete cannot use listing size", func(t *testing.T) {
+		t.Parallel()
+		assert.False(t, validObjectRequest(Request{BucketID: "bucket", Action: objectaction.Delete, Key: "file.txt", PageSize: 1000}))
+	})
+}

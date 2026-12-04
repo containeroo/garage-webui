@@ -132,10 +132,11 @@ func (m *Manager) PreviewURL(ctx context.Context, bucketID, alias, key string, n
 // ListPrefixURL lists a folder or key prefix in an authorized bucket.
 func (m *Manager) ListPrefixURL(
 	ctx context.Context,
-	bucketID, alias, prefix, continuation string, recursive bool,
+	bucketID, alias, prefix, continuation string, recursive bool, pageSize int,
 	now time.Time,
 ) (string, error) {
-	if bucketID == "" || !validBucket(alias) || !objectpath.ValidPrefix(prefix) || !objectpath.ValidContinuationToken(continuation) {
+	if bucketID == "" || !validBucket(alias) || !objectpath.ValidPrefix(prefix) ||
+		!objectpath.ValidContinuationToken(continuation) || pageSize < 0 || pageSize > 1000 {
 		return "", errors.New("invalid list target")
 	}
 
@@ -144,7 +145,7 @@ func (m *Manager) ListPrefixURL(
 		return "", err
 	}
 
-	return signer.ListPrefixModeURL(alias, prefix, continuation, recursive, now)
+	return signer.ListPrefixModeURL(alias, prefix, continuation, recursive, pageSize, now)
 }
 
 // MultipartURL signs the next step of a multipart upload as it is needed.

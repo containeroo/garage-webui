@@ -124,19 +124,18 @@ func (s *Store) migrate(ctx context.Context, logger *slog.Logger, source fs.FS) 
 
 	defer tx.Rollback(ctx) //nolint:errcheck
 	if _, err := tx.Exec(ctx, `
-  SELECT
-    pg_advisory_xact_lock(748403197614)
-`); err != nil {
+		SELECT pg_advisory_xact_lock(748403197614)
+	`); err != nil {
 		return fmt.Errorf("lock migrations: %w", err)
 	}
 
 	if _, err := tx.Exec(ctx, `
-  CREATE TABLE IF NOT EXISTS webui_schema_migrations (
-    version bigint PRIMARY KEY,
-    name text NOT NULL,
-    applied_at timestamptz NOT NULL DEFAULT now()
-  )
-`); err != nil {
+		CREATE TABLE IF NOT EXISTS webui_schema_migrations (
+			version bigint PRIMARY KEY,
+			name text NOT NULL,
+			applied_at timestamptz NOT NULL DEFAULT now()
+		)
+	`); err != nil {
 		return fmt.Errorf("create migration table: %w", err)
 	}
 
@@ -162,12 +161,12 @@ func applyMigrations(ctx context.Context, tx pgx.Tx, migrations []migration) ([]
 	for _, migration := range migrations {
 		var exists bool
 		err := tx.QueryRow(ctx, `
-  SELECT EXISTS (
-    SELECT 1
-    FROM webui_schema_migrations
-    WHERE version = $1
-  )
-`, migration.version).Scan(&exists)
+			SELECT EXISTS (
+				SELECT 1
+				FROM webui_schema_migrations
+				WHERE version = $1
+			)
+		`, migration.version).Scan(&exists)
 		if err != nil {
 			return nil, fmt.Errorf("check migration %q: %w", migration.name, err)
 		}
@@ -181,9 +180,9 @@ func applyMigrations(ctx context.Context, tx pgx.Tx, migrations []migration) ([]
 		}
 
 		if _, err := tx.Exec(ctx, `
-  INSERT INTO webui_schema_migrations (version, name)
-  VALUES ($1, $2)
-`, migration.version, migration.name); err != nil {
+			INSERT INTO webui_schema_migrations (version, name)
+			VALUES ($1, $2)
+		`, migration.version, migration.name); err != nil {
 			return nil, fmt.Errorf("record migration %q: %w", migration.name, err)
 		}
 

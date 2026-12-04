@@ -35,3 +35,19 @@ func TestDecodeListingPageRejectsTruncatedListingWithoutCursor(t *testing.T) {
 	_, err := decodeListingPage(strings.NewReader(`<ListBucketResult><IsTruncated>true</IsTruncated></ListBucketResult>`))
 	require.Error(t, err)
 }
+
+// TestDecodeListingPagePrefixes decodes URL-encoded folder names for parallel search discovery.
+func TestDecodeListingPagePrefixes(t *testing.T) {
+	t.Parallel()
+
+	page, err := decodeListingPage(strings.NewReader(`<ListBucketResult>
+        <Contents><Key>README.txt</Key></Contents>
+        <CommonPrefixes><Prefix>folder-%C3%BC%2F</Prefix></CommonPrefixes>
+        <CommonPrefixes><Prefix>folder-0%2F</Prefix></CommonPrefixes>
+        <IsTruncated>false</IsTruncated>
+    </ListBucketResult>`))
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "README.txt", page.Items[0].Key)
+	assert.Equal(t, []string{"folder-ü/", "folder-0/"}, page.Prefixes)
+}

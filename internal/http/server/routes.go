@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/containeroo/garage-webui/internal/application/objects"
 	"github.com/containeroo/garage-webui/internal/http/endpoint"
 	"github.com/containeroo/garage-webui/internal/http/middleware"
 	"github.com/containeroo/garage-webui/internal/s3"
@@ -98,6 +99,8 @@ func (s *Server) Handler() http.Handler {
 		))
 	searchTransport := http.DefaultTransport.(*http.Transport).Clone()
 	searchTransport.ResponseHeaderTimeout = s.transferOptions.ResponseHeaderTimeout
+	// Retain enough idle Garage connections for the concurrent search workers.
+	searchTransport.MaxIdleConnsPerHost = objects.SearchWorkers
 	searchClient := &http.Client{
 		Transport:     searchTransport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

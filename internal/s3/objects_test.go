@@ -33,13 +33,21 @@ func TestObjectOperations(t *testing.T) {
 	assert.NotEmpty(t, list.Query().Get("X-Amz-Signature"))
 	assert.Equal(t, "/", list.Query().Get("delimiter"))
 
-	recursive, err := manager.ListPrefixURL(context.Background(), "bucket-a", "alias-a", "folder/", "next", true, now)
+	recursive, err := manager.ListPrefixURL(context.Background(), "bucket-a", "alias-a", "folder/", "next", true, 0, now)
 	require.NoError(t, err)
 	recursiveURL, err := url.Parse(recursive)
 	require.NoError(t, err)
 	assert.False(t, recursiveURL.Query().Has("delimiter"))
 	assert.Equal(t, "folder/", recursiveURL.Query().Get("prefix"))
 	assert.Equal(t, "next", recursiveURL.Query().Get("continuation-token"))
+
+	searchListing, err := manager.ListPrefixURL(context.Background(), "bucket-a", "alias-a", "folder/", "", true, 1000, now)
+	require.NoError(t, err)
+	searchURL, err := url.Parse(searchListing)
+	require.NoError(t, err)
+	assert.Equal(t, "1000", searchURL.Query().Get("max-keys"))
+	_, err = manager.ListPrefixURL(context.Background(), "bucket-a", "alias-a", "folder/", "", true, 1001, now)
+	require.Error(t, err)
 
 	download, err := manager.DownloadURL(context.Background(), "bucket-a", "alias-a", "folder/report 2026+📊.pdf", now)
 	require.NoError(t, err)

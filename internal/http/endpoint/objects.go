@@ -40,6 +40,24 @@ type objectRequest struct {
 	RangeEnd int64 `json:"rangeEnd"`
 }
 
+// toRequest converts the HTTP input into an application request. Search-only
+// page sizing remains internal rather than being accepted from browser input.
+func (input objectRequest) toRequest() objects.Request {
+	return objects.Request{
+		BucketID:     input.BucketID,
+		Action:       input.Action,
+		Key:          input.Key,
+		Continuation: input.Continuation,
+		Prefix:       input.Prefix,
+		Recursive:    input.Recursive,
+		SourceKey:    input.SourceKey,
+		UploadID:     input.UploadID,
+		PartNumber:   input.PartNumber,
+		RangeStart:   input.RangeStart,
+		RangeEnd:     input.RangeEnd,
+	}
+}
+
 // PresignObject authorizes listing, downloading or deleting without proxying data.
 func PresignObject(objectServices ObjectServices, logger *slog.Logger) http.HandlerFunc {
 	// presignObjectResponse describes the signed object request and required copy headers.
@@ -78,7 +96,7 @@ func PresignObject(objectServices ObjectServices, logger *slog.Logger) http.Hand
 			return
 		}
 
-		result, err := service.Prepare(r.Context(), kind, objects.Request(input), time.Now())
+		result, err := service.Prepare(r.Context(), kind, input.toRequest(), time.Now())
 		if errors.Is(err, objects.ErrInvalid) {
 			httpresponse.Problem(w, http.StatusBadRequest, "invalid object request")
 			return

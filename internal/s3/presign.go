@@ -189,18 +189,25 @@ func (s *Presigner) ListURL(bucket, continuation string, now time.Time) (string,
 
 // ListPrefixURL supports folder navigation and prefix searching with delimiters.
 func (s *Presigner) ListPrefixURL(bucket, prefix, continuation string, now time.Time) (string, error) {
-	return s.ListPrefixModeURL(bucket, prefix, continuation, false, now)
+	return s.ListPrefixModeURL(bucket, prefix, continuation, false, 0, now)
 }
 
 // ListPrefixModeURL optionally lists all objects below a prefix without grouping folders.
-func (s *Presigner) ListPrefixModeURL(bucket, prefix, continuation string, recursive bool, now time.Time) (string, error) {
+func (s *Presigner) ListPrefixModeURL(bucket, prefix, continuation string, recursive bool, pageSize int, now time.Time) (string, error) {
 	if !validBucket(bucket) || !objectpath.ValidContinuationToken(continuation) || !objectpath.ValidPrefix(prefix) {
 		return "", errors.New("invalid bucket alias or continuation token")
 	}
 
+	if pageSize < 0 || pageSize > 1000 {
+		return "", errors.New("invalid S3 listing page size")
+	}
+	if pageSize == 0 {
+		pageSize = ObjectPageSize
+	}
+
 	query := url.Values{
 		"list-type":     {"2"},
-		"max-keys":      {fmt.Sprintf("%d", ObjectPageSize)},
+		"max-keys":      {fmt.Sprintf("%d", pageSize)},
 		"encoding-type": {"url"},
 	}
 	if !recursive {

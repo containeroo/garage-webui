@@ -48,6 +48,9 @@ func decodeListingPage(body io.Reader) (objects.ListingPage, error) {
 			Size     int64  `xml:"Size"`
 			Modified string `xml:"LastModified"`
 		} `xml:"Contents"`
+		Prefixes []struct {
+			Prefix string `xml:"Prefix"`
+		} `xml:"CommonPrefixes"`
 		Truncated bool   `xml:"IsTruncated"`
 		NextToken string `xml:"NextContinuationToken"`
 	}
@@ -67,6 +70,14 @@ func decodeListingPage(body io.Reader) (objects.ListingPage, error) {
 
 	if listing.Truncated {
 		page.NextToken = listing.NextToken
+	}
+
+	for _, folder := range listing.Prefixes {
+		prefix, err := url.PathUnescape(folder.Prefix)
+		if err != nil {
+			return objects.ListingPage{}, errors.New("invalid folder prefix")
+		}
+		page.Prefixes = append(page.Prefixes, prefix)
 	}
 
 	for _, item := range listing.Items {

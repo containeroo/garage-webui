@@ -46,7 +46,7 @@ func New(buckets BucketResolver, signer Signer) *Service {
 // Signer prepares bucket-scoped object operations.
 type Signer interface {
 	// ListPrefixURL signs a paginated object listing for a prefix.
-	ListPrefixURL(context.Context, string, string, string, string, bool, time.Time) (string, error)
+	ListPrefixURL(context.Context, string, string, string, string, bool, int, time.Time) (string, error)
 	// DownloadURL signs an object download.
 	DownloadURL(context.Context, string, string, string, time.Time) (string, error)
 	// PreviewURL signs an inline object preview.
@@ -89,6 +89,8 @@ type Request struct {
 	Prefix string
 	// Recursive omits the listing delimiter.
 	Recursive bool
+	// PageSize overrides the default number of listed keys for search only (up to 1,000).
+	PageSize int
 	// SourceKey identifies the source of a copy.
 	SourceKey string
 	// UploadID identifies a multipart upload.
@@ -181,7 +183,7 @@ func (s *Service) sign(
 	var err error
 	switch input.Action {
 	case objectaction.List:
-		result.URL, err = signer.ListPrefixURL(ctx, bucketID, alias, input.Prefix, input.Continuation, input.Recursive, now)
+		result.URL, err = signer.ListPrefixURL(ctx, bucketID, alias, input.Prefix, input.Continuation, input.Recursive, input.PageSize, now)
 	case objectaction.Download:
 		result.URL, err = signer.DownloadURL(ctx, bucketID, alias, input.Key, now)
 	case objectaction.Preview:

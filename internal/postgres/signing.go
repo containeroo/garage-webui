@@ -39,7 +39,9 @@ func (s *Store) LockBucket(ctx context.Context, bucketID string) (signing.Bucket
 		return nil, fmt.Errorf("acquire bucket signing connection: %w", err)
 	}
 
-	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1, hashtext($2))`, bucketAdvisoryLockNamespace, bucketID); err != nil {
+	if _, err := conn.Exec(ctx, `
+		SELECT pg_advisory_lock($1, hashtext($2))
+	`, bucketAdvisoryLockNamespace, bucketID); err != nil {
 		// Cancellation may occur after the server acquires the lock but before
 		// the reply arrives. Never return this connection to the pool.
 		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -60,7 +62,9 @@ func (l *bucketLock) Close() error {
 		defer cancel()
 
 		var unlocked bool
-		err := l.conn.QueryRow(cleanup, `SELECT pg_advisory_unlock($1, hashtext($2))`, bucketAdvisoryLockNamespace, l.bucketID).Scan(&unlocked)
+		err := l.conn.QueryRow(cleanup, `
+			SELECT pg_advisory_unlock($1, hashtext($2))
+		`, bucketAdvisoryLockNamespace, l.bucketID).Scan(&unlocked)
 		if err != nil || !unlocked {
 			l.closeErr = fmt.Errorf("release bucket signing lock: %w", errOrUnlockFailure(err))
 			_ = l.conn.Hijack().Close(cleanup)
@@ -104,7 +108,11 @@ func (l *bucketLock) KeyID(ctx context.Context, purpose signing.Purpose) (string
 	}
 
 	var id string
-	err = l.conn.QueryRow(ctx, `SELECT COALESCE(`+column+`, '') FROM webui_upload_keys WHERE bucket_id=$1`, l.bucketID).Scan(&id)
+	err = l.conn.QueryRow(ctx, `
+		SELECT COALESCE(`+column+`, '')
+		FROM webui_upload_keys
+		WHERE bucket_id = $1
+	`, l.bucketID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
@@ -133,7 +141,8 @@ func (l *bucketLock) SaveKeyID(ctx context.Context, purpose signing.Purpose, id 
 	_, err = l.conn.Exec(saveCtx, `
 		INSERT INTO webui_upload_keys (bucket_id, `+column+`)
 		VALUES ($1, $2)
-		ON CONFLICT (bucket_id) DO UPDATE SET `+column+` = EXCLUDED.`+column,
+		ON CONFLICT (bucket_id) DO UPDATE
+		SET `+column+` = EXCLUDED.`+column,
 		l.bucketID, id)
 	if err != nil {
 		return fmt.Errorf("save bucket signing key: %w", err)
@@ -146,8 +155,13 @@ func (l *bucketLock) SaveKeyID(ctx context.Context, purpose signing.Purpose, id 
 func (l *bucketLock) KeyIDs(ctx context.Context) ([]string, error) {
 	var writeID, readID, copyID string
 	err := l.conn.QueryRow(ctx, `
-		SELECT COALESCE(access_key_id,''), COALESCE(read_access_key_id,''), COALESCE(copy_access_key_id,'')
-		FROM webui_upload_keys WHERE bucket_id=$1`, l.bucketID).Scan(&writeID, &readID, &copyID)
+		SELECT
+			COALESCE(access_key_id, ''),
+			COALESCE(read_access_key_id, ''),
+			COALESCE(copy_access_key_id, '')
+		FROM webui_upload_keys
+		WHERE bucket_id = $1
+	`, l.bucketID).Scan(&writeID, &readID, &copyID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -168,7 +182,10 @@ func (l *bucketLock) KeyIDs(ctx context.Context) ([]string, error) {
 
 // DeleteKeyReferences removes persisted key references after Garage cleanup succeeds.
 func (l *bucketLock) DeleteKeyReferences(ctx context.Context) error {
-	_, err := l.conn.Exec(ctx, `DELETE FROM webui_upload_keys WHERE bucket_id=$1`, l.bucketID)
+	_, err := l.conn.Exec(ctx, `
+		DELETE FROM webui_upload_keys
+		WHERE bucket_id = $1
+	`, l.bucketID)
 	if err != nil {
 		return fmt.Errorf("remove bucket signing key references: %w", err)
 	}

@@ -183,8 +183,14 @@ func (s *Store) CancelDeletionJob(ctx context.Context, id string, owner []byte) 
 		UPDATE webui_deletion_jobs
 		SET
 			cancel_requested = true,
-			status = CASE WHEN status = 'pending' THEN 'cancelled' ELSE status END,
-			credential = CASE WHEN status = 'pending' THEN NULL ELSE credential END,
+			status = CASE
+				WHEN status = 'pending' THEN 'cancelled'
+				ELSE status
+			END,
+			credential = CASE
+				WHEN status = 'pending' THEN NULL
+				ELSE credential
+			END,
 			updated_at = now()
 		WHERE id = $1
 			AND owner_hash = $2

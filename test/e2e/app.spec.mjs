@@ -198,7 +198,16 @@ test.describe.serial("Garage credentials and storage", () => {
     ).toHaveCount(0);
     await expect(page.getByText("Nothing here")).toBeVisible();
     const cookies = await page.context().cookies();
+    const logout = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname.endsWith("/api/logout") &&
+        response.request().method() === "POST",
+    );
     await page.getByRole("button", { name: "Sign out" }).click();
+    expect((await logout).status()).toBe(204);
+    await expect(
+      page.getByRole("heading", { name: "Sign in to Garage" }),
+    ).toBeVisible();
     await page.context().addCookies(cookies);
     expect((await page.request.get("api/garage/ListBuckets")).status()).toBe(
       401,
@@ -541,62 +550,69 @@ test.describe.serial("Garage credentials and storage", () => {
       }
       // Use browser fetch so the benchmark observes individual streamed batches.
       const { scanned, matches, batches, firstResultMs, totalMs } =
-        await page.evaluate(async (input) => {
-          const started = performance.now();
-          const response = await fetch(new URL("api/objects/search", document.baseURI), {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(input),
-          });
-          if (!response.ok) throw new Error(await response.text());
-          if (!response.body) throw new Error("missing search stream");
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          let pending = "";
-          let scanned = 0;
-          let matches = 0;
-          let batches = 0;
-          let firstResultMs;
-          let complete = false;
-          const processLines = () => {
-            let newline = pending.indexOf("\n");
-            while (newline !== -1) {
-              const line = pending.slice(0, newline);
-              pending = pending.slice(newline + 1);
-              const event = JSON.parse(line);
-              if (event.type === "error") throw new Error(event.message);
-              if (event.type === "done") complete = true;
-              if (event.type === "batch") {
-                if (event.items.length && firstResultMs === undefined)
-                  firstResultMs = performance.now() - started;
-                scanned += event.scanned;
-                matches += event.items.length;
-                batches++;
+        await page.evaluate(
+          async (input) => {
+            const started = performance.now();
+            const response = await fetch(
+              new URL("api/objects/search", document.baseURI),
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(input),
+              },
+            );
+            if (!response.ok) throw new Error(await response.text());
+            if (!response.body) throw new Error("missing search stream");
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let pending = "";
+            let scanned = 0;
+            let matches = 0;
+            let batches = 0;
+            let firstResultMs;
+            let complete = false;
+            const processLines = () => {
+              let newline = pending.indexOf("\n");
+              while (newline !== -1) {
+                const line = pending.slice(0, newline);
+                pending = pending.slice(newline + 1);
+                const event = JSON.parse(line);
+                if (event.type === "error") throw new Error(event.message);
+                if (event.type === "done") complete = true;
+                if (event.type === "batch") {
+                  if (event.items.length && firstResultMs === undefined)
+                    firstResultMs = performance.now() - started;
+                  scanned += event.scanned;
+                  matches += event.items.length;
+                  batches++;
+                }
+                newline = pending.indexOf("\n");
               }
-              newline = pending.indexOf("\n");
-            }
-          };
-          try {
-            while (true) {
-              const { value, done } = await reader.read();
-              if (done) break;
-              pending += decoder.decode(value, { stream: true });
+            };
+            try {
+              while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                pending += decoder.decode(value, { stream: true });
+                processLines();
+              }
+              pending += decoder.decode();
               processLines();
+            } finally {
+              reader.releaseLock();
             }
-            pending += decoder.decode();
-            processLines();
-          } finally {
-            reader.releaseLock();
-          }
-          if (!complete) throw new Error("search stream ended before completion");
-          return {
-            scanned,
-            matches,
-            batches,
-            firstResultMs,
-            totalMs: performance.now() - started,
-          };
-        }, { bucketId, prefix: "benchmark/", query: "report-00000000" });
+            if (!complete)
+              throw new Error("search stream ended before completion");
+            return {
+              scanned,
+              matches,
+              batches,
+              firstResultMs,
+              totalMs: performance.now() - started,
+            };
+          },
+          { bucketId, prefix: "benchmark/", query: "report-00000000" },
+        );
       expect(scanned).toBe(size);
       expect(matches).toBe(1);
       console.log(

@@ -12,7 +12,7 @@ func validObjectRequest(input Request) bool {
 	if !validBucketRequestID(input.BucketID) {
 		return false
 	}
-	if input.Recursive && input.Action != objectaction.List {
+	if (input.Recursive || input.PageSize != 0) && input.Action != objectaction.List {
 		return false
 	}
 
@@ -53,7 +53,9 @@ func validListRequest(input Request) bool {
 		return false
 	}
 
-	return objectpath.ValidPrefix(input.Prefix) && objectpath.ValidContinuationToken(input.Continuation)
+	return objectpath.ValidPrefix(input.Prefix) &&
+		objectpath.ValidContinuationToken(input.Continuation) &&
+		input.PageSize >= 0 && input.PageSize <= 1000
 }
 
 // objectKeyOnly permits a single object without multipart or listing parameters.

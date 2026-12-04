@@ -33,7 +33,7 @@ func (searchBucketResolver) ResolveBucket(_ context.Context, bucket string) (str
 type searchStreamSigner struct{ objects.Signer }
 
 // ListPrefixURL returns a stable test URL while exercising real object request validation.
-func (searchStreamSigner) ListPrefixURL(_ context.Context, _, _, _, _ string, _ bool, _ time.Time) (string, error) {
+func (searchStreamSigner) ListPrefixURL(_ context.Context, _, _, _, _ string, _ bool, _ int, _ time.Time) (string, error) {
 	return "http://example.invalid/list", nil
 }
 

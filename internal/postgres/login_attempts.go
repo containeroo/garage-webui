@@ -22,12 +22,13 @@ func (s *Store) AllowLogin(ctx context.Context, peer string) (bool, error) {
 	start := time.Now().UTC().Truncate(time.Minute)
 	var attempts int
 	err := s.db.QueryRow(ctx, `
-        INSERT INTO webui_login_attempts (peer_hash, window_start, attempts)
-        VALUES ($1,$2,1)
-        ON CONFLICT (peer_hash, window_start) DO UPDATE
-        SET attempts = webui_login_attempts.attempts + 1
-        WHERE webui_login_attempts.attempts < $3
-        RETURNING attempts`, fingerprint[:], start, loginAttemptsPerMinute).Scan(&attempts)
+		INSERT INTO webui_login_attempts (peer_hash, window_start, attempts)
+		VALUES ($1, $2, 1)
+		ON CONFLICT (peer_hash, window_start) DO UPDATE
+		SET attempts = webui_login_attempts.attempts + 1
+		WHERE webui_login_attempts.attempts < $3
+		RETURNING attempts
+	`, fingerprint[:], start, loginAttemptsPerMinute).Scan(&attempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -41,6 +42,9 @@ func (s *Store) AllowLogin(ctx context.Context, peer string) (bool, error) {
 
 // CleanupExpiredLoginAttempts prunes expired per-peer counters.
 func (s *Store) CleanupExpiredLoginAttempts(ctx context.Context) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM webui_login_attempts WHERE window_start < $1`, time.Now().UTC().Add(-2*time.Minute))
+	_, err := s.db.Exec(ctx, `
+		DELETE FROM webui_login_attempts
+		WHERE window_start < $1
+	`, time.Now().UTC().Add(-2*time.Minute))
 	return err
 }

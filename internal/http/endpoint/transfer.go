@@ -78,7 +78,7 @@ func (h *objectTransfer) prepare(r *http.Request, input transferRequest) (transf
 	if input.isSingleUpload() {
 		result, err = service.PrepareUpload(r.Context(), id.Credential.Kind, input.BucketID, input.Key, input.Size, time.Now())
 	} else {
-		result, err = service.Prepare(r.Context(), id.Credential.Kind, objects.Request(input.objectRequest), time.Now())
+		result, err = service.Prepare(r.Context(), id.Credential.Kind, input.objectRequest.toRequest(), time.Now())
 	}
 	if err != nil {
 		return transferPlan{}, err
