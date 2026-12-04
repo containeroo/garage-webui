@@ -441,3 +441,51 @@ test("bucket table renders immediately and progressively loads authoritative usa
   expect(await screen.findByText("42")).toBeTruthy();
   expect(await screen.findByText("1.2 kB")).toBeTruthy();
 });
+
+
+test("overview shows loading spinners until bucket usage is resolved", async () => {
+  let finish!: (response: Response) => void;
+  const pendingUsage = new Promise<Response>((resolve) => { finish = resolve; });
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const path = String(input);
+    if (path.endsWith("/api/session")) return json(session("alice"));
+    if (path.includes("ListBuckets"))
+      return json([{ id: "bucket-1", globalAliases: ["archive"], created: "2026-10-16T00:00:00Z" }]);
+    if (path.includes("GetBucketInfo")) return pendingUsage;
+    if (path.includes("ListKeys")) return json([]);
+    return json({ status: "healthy" });
+  }));
+
+  render(<App />);
+  expect(await screen.findByRole("status", { name: "Loading usage for archive" })).toBeTruthy();
+  expect(screen.getByRole("status", { name: "Loading total usage" })).toBeTruthy();
+  expect(screen.getByRole("status", { name: "Loading total objects" })).toBeTruthy();
+
+  await act(async () => {
+    finish(json({ id: "bucket-1", bytes: 1200, objects: 42 }));
+    await Promise.resolve();
+  });
+
+  expect(screen.queryByRole("status", { name: "Loading usage for archive" })).toBeNull();
+  expect(screen.queryByRole("status", { name: "Loading total usage" })).toBeNull();
+  expect(screen.queryByRole("status", { name: "Loading total objects" })).toBeNull();
+  expect(screen.getAllByText("1.2 kB").length).toBeGreaterThan(0);
+});
+
+test("unavailable bucket usage removes overview spinners", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const path = String(input);
+    if (path.endsWith("/api/session")) return json(session("alice"));
+    if (path.includes("ListBuckets"))
+      return json([{ id: "bucket-1", globalAliases: ["archive"], created: "" }]);
+    if (path.includes("GetBucketInfo")) return json({ error: "Forbidden" }, 403);
+    if (path.includes("ListKeys")) return json([]);
+    return json({ status: "healthy" });
+  }));
+
+  render(<App />);
+  expect(await screen.findByText("Unavailable")).toBeTruthy();
+  expect(screen.queryByRole("status", { name: "Loading usage for archive" })).toBeNull();
+  expect(screen.queryByRole("status", { name: "Loading total usage" })).toBeNull();
+  expect(screen.queryByRole("status", { name: "Loading total objects" })).toBeNull();
+});

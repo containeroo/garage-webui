@@ -130,11 +130,19 @@ function Workspace({
     setError,
     load,
   } = useWorkspaceData(session);
+  const canReadBucketUsage = allows(session, AdminOperation.GetBucketInfo);
   const { usage, totals: usageTotals } = useBucketUsage(
     buckets,
     bucketsLoaded,
-    allows(session, AdminOperation.GetBucketInfo),
+    canReadBucketUsage,
   );
+  const usageLoading =
+    !loaded ||
+    (bucketsLoaded &&
+      canReadBucketUsage &&
+      buckets.some((bucket) =>
+        !usage[bucket.id] || usage[bucket.id].status === "loading",
+      ));
   const [mutating, setMutating] = useState(false);
   const mutationPending = useRef(false);
   const bucketRequest = useRef<AbortController | null>(null);
@@ -335,6 +343,7 @@ function Workspace({
                       icon={<Database size={18} />}
                       label="Total usage"
                       value={usageTotals ? formatBytes(usageTotals.bytes) : "—"}
+                      loading={usageLoading}
                     />
                     <Metric
                       icon={<Server size={18} />}
@@ -342,6 +351,7 @@ function Workspace({
                       value={
                         usageTotals ? usageTotals.objects.toLocaleString() : "—"
                       }
+                      loading={usageLoading}
                     />
                     <Metric
                       icon={<Database size={18} />}

@@ -297,6 +297,12 @@ h3 {
 .metric-value.green {
   color: var(--theme-text, #18181b);
 }
+.metric-loading {
+  display: inline-flex;
+  align-items: center;
+  min-height: 31px;
+  color: var(--theme-text-tertiary, #71717a);
+}
 .metric small {
   color: var(--theme-text-tertiary, #71717a);
   font-size: 12px;
@@ -614,6 +620,11 @@ input[type="checkbox"] {
 }
 .usage-values strong {
   font-size: 13px;
+}
+.usage-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .usage-values span,
 .usage-message {
@@ -2016,12 +2027,10 @@ button:disabled {
   }
 }
 
+
 /* Lightweight bucket and folder statistics never delay normal listings. */
 .table .bucket-columns {
-  grid-template-columns: minmax(140px, 1.5fr) minmax(90px, 1fr) minmax(
-      72px,
-      0.65fr
-    ) minmax(64px, 0.6fr) minmax(92px, 0.8fr) auto;
+  grid-template-columns: minmax(140px, 1.5fr) minmax(90px, 1fr) minmax(72px, 0.65fr) minmax(64px, 0.6fr) minmax(92px, 0.8fr) auto;
 }
 .explorer-root-usage {
   display: flex;
@@ -2050,10 +2059,7 @@ button:disabled {
 }
 @media (max-width: 900px) {
   .table .bucket-columns {
-    grid-template-columns: minmax(140px, 1.5fr) minmax(72px, 0.6fr) minmax(
-        64px,
-        0.6fr
-      ) minmax(86px, 0.7fr) auto;
+    grid-template-columns: minmax(140px, 1.5fr) minmax(72px, 0.6fr) minmax(64px, 0.6fr) minmax(86px, 0.7fr) auto;
   }
   .table .bucket-columns > :nth-child(2) {
     display: none;

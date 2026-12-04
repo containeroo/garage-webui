@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { LoaderCircle } from "lucide-react";
 import {
   Box,
   Database,
@@ -18,6 +19,7 @@ export function Metric({
   value,
   detail,
   highlight = false,
+  loading = false,
 }: {
   /** Decorative icon associated with the displayed metric. */
   icon: ReactNode;
@@ -29,6 +31,8 @@ export function Metric({
   detail?: string;
   /** Whether the metric should receive a positive health indicator. */
   highlight?: boolean;
+  /** Whether the metric is waiting for its value. */
+  loading?: boolean;
 }) {
   return (
     <div className="metric">
@@ -37,8 +41,16 @@ export function Metric({
         <div className="metric-icon">{icon}</div>
       </div>
       <div className={`metric-value ${highlight ? "green" : ""}`}>
-        {highlight && <span className="dot" />}
-        {value}
+        {loading ? (
+          <span className="metric-loading" role="status" aria-label={`Loading ${label.toLowerCase()}`}>
+            <LoaderCircle className="spin" size={20} aria-hidden="true" />
+          </span>
+        ) : (
+          <>
+            {highlight && <span className="dot" />}
+            {value}
+          </>
+        )}
       </div>
       {detail && <small>{detail}</small>}
     </div>
@@ -96,27 +108,13 @@ export function BucketRows({
               className="item-name bucket-name-button"
               onClick={() => onSelect(bucket, BucketTab.Browse)}
             >
-              <div className="item-icon">
-                <Database size={16} />
-              </div>
+              <div className="item-icon"><Database size={16} /></div>
               <strong>{bucket.globalAliases?.[0] || "Unnamed bucket"}</strong>
             </button>
             <code>{short(bucket.id)}</code>
-            <span>
-              {statistics?.status === "ready"
-                ? formatBytes(statistics.bytes)
-                : fallback}
-            </span>
-            <span>
-              {statistics?.status === "ready"
-                ? statistics.objects.toLocaleString()
-                : fallback}
-            </span>
-            <span>
-              {bucket.created
-                ? new Date(bucket.created).toLocaleDateString()
-                : "—"}
-            </span>
+            <span>{statistics?.status === "ready" ? formatBytes(statistics.bytes) : fallback}</span>
+            <span>{statistics?.status === "ready" ? statistics.objects.toLocaleString() : fallback}</span>
+            <span>{bucket.created ? new Date(bucket.created).toLocaleDateString() : "—"}</span>
             <div className="bucket-actions">
               {(
                 [
@@ -162,3 +160,4 @@ export function Empty({
     </div>
   );
 }
+
