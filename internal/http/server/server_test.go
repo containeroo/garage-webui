@@ -55,9 +55,7 @@ func TestGarageCredentialFlow(t *testing.T) {
 		CREATE SCHEMA
 	`+schema)
 	require.NoError(t, err)
-	defer pool.Exec(ctx, `
-		DROP SCHEMA
-	`+schema+` CASCADE`) // nolint:errcheck
+	defer pool.Exec(ctx, `DROP SCHEMA `+schema+` CASCADE`) // nolint:errcheck
 	config, err := pgxpool.ParseConfig(dsn)
 	require.NoError(t, err)
 	config.ConnConfig.RuntimeParams["search_path"] = schema

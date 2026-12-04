@@ -16,6 +16,18 @@ type searchReaderStub struct {
 	read  func(context.Context, int) (ListingPage, error)
 }
 
+func TestObjectFilename(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ key, want string }{
+		{"backups/2026/report.pdf", "report.pdf"},
+		{"report.pdf", "report.pdf"},
+		{"backups/", ""},
+		{"", ""},
+	} {
+		assert.Equal(t, tc.want, objectFilename(tc.key))
+	}
+}
+
 func (r *searchReaderStub) List(ctx context.Context, _ string) (ListingPage, error) {
 	r.calls++
 	return r.read(ctx, r.calls)

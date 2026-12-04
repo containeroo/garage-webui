@@ -122,8 +122,9 @@ func (s *Service) searchPage(
 		if options.excludesKey(item.Key) {
 			continue
 		}
+
 		result.Scanned++
-		name := item.Key[strings.LastIndex(item.Key, "/")+1:]
+		name := objectFilename(item.Key)
 
 		if strings.Contains(strings.ToLower(name), query) {
 			result.Items = append(result.Items, item)
@@ -131,6 +132,11 @@ func (s *Service) searchPage(
 	}
 
 	return result, nil
+}
+
+// objectFilename returns the final component of an S3 object key.
+func objectFilename(key string) string {
+	return key[strings.LastIndex(key, "/")+1:]
 }
 
 // Search scans a bounded number of recursive listing pages for matching filenames.
@@ -142,6 +148,7 @@ func (s *Service) Search(ctx context.Context, kind credential.Kind, input Search
 	result := SearchResult{Items: []ObjectMetadata{}}
 	cursor := input.Continuation
 	query := strings.ToLower(input.Query)
+
 	for range SearchBatchPages {
 		page, err := s.searchPage(ctx, kind, input, query, cursor, searchPageOptions{recursive: true}, reader)
 		if err != nil {
