@@ -1285,6 +1285,7 @@ input[type="checkbox"] {
 }
 .explorer-row-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
 }
 .explorer-message {
