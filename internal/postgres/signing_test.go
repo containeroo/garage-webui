@@ -62,9 +62,15 @@ func TestSigningKeyCoordination(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(admin.Close)
 	schema := pgx.Identifier{fmt.Sprintf("webui_signing_%d", time.Now().UnixNano())}.Sanitize()
-	_, err = admin.Exec(ctx, "CREATE SCHEMA "+schema)
+	_, err = admin.Exec(ctx, `
+		CREATE SCHEMA
+	`+schema)
 	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = admin.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE") })
+	t.Cleanup(func() {
+		_, _ = admin.Exec(ctx, `
+			DROP SCHEMA
+		`+schema+` CASCADE`)
+	})
 	config, err := pgxpool.ParseConfig(dsn)
 	require.NoError(t, err)
 	config.ConnConfig.RuntimeParams["search_path"] = schema
@@ -72,12 +78,14 @@ func TestSigningKeyCoordination(t *testing.T) {
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	_, err = pool.Exec(ctx, `CREATE TABLE webui_upload_keys (
-		bucket_id text PRIMARY KEY,
-		access_key_id text UNIQUE,
-		read_access_key_id text UNIQUE,
-		copy_access_key_id text UNIQUE
-	)`)
+	_, err = pool.Exec(ctx, `
+		CREATE TABLE webui_upload_keys (
+			bucket_id text PRIMARY KEY,
+			access_key_id text UNIQUE,
+			read_access_key_id text UNIQUE,
+			copy_access_key_id text UNIQUE
+		)
+	`)
 	require.NoError(t, err)
 	store := New(pool)
 
@@ -88,8 +96,12 @@ func TestSigningKeyCoordination(t *testing.T) {
 	require.NoError(t, other.Close())
 
 	var transactions int
-	err = admin.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
-		WHERE application_name = $1 AND state = 'idle in transaction'`, schema).Scan(&transactions)
+	err = admin.QueryRow(ctx, `
+		SELECT count(*)
+		FROM pg_stat_activity
+		WHERE application_name = $1
+			AND state = 'idle in transaction'
+	`, schema).Scan(&transactions)
 	require.NoError(t, err)
 	assert.Zero(t, transactions)
 
@@ -130,7 +142,9 @@ func TestSigningKeyCoordination(t *testing.T) {
 	// The session lock coordinates with the old transaction advisory lock.
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, hashtext($2))`, bucketAdvisoryLockNamespace, "legacy-bucket")
+	_, err = tx.Exec(ctx, `
+		SELECT pg_advisory_xact_lock($1, hashtext($2))
+	`, bucketAdvisoryLockNamespace, "legacy-bucket")
 	require.NoError(t, err)
 	waitCtx, cancelWait = context.WithTimeout(ctx, 100*time.Millisecond)
 	_, err = store.LockBucket(waitCtx, "legacy-bucket")

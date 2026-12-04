@@ -77,8 +77,10 @@ func (s *Store) ListDeletionJobs(ctx context.Context, owner []byte) ([]storage.D
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+
+	defer rows.Close() // nolint:errcheck
 	jobs := make([]storage.DeletionJob, 0)
+
 	for rows.Next() {
 		job, err := scanJob(rows)
 		if err != nil {
@@ -86,6 +88,7 @@ func (s *Store) ListDeletionJobs(ctx context.Context, owner []byte) ([]storage.D
 		}
 		jobs = append(jobs, job)
 	}
+
 	return jobs, rows.Err()
 }
 
@@ -109,9 +112,11 @@ func (s *Store) ClaimDeletionJob(ctx context.Context, worker string, lease time.
 		)
 		RETURNING `+jobColumns, worker, now+lease.Milliseconds(), now, now)
 	job, err := scanJob(row)
+
 	if errors.Is(err, sql.ErrNoRows) {
 		return storage.DeletionJob{}, false, nil
 	}
+
 	return job, err == nil, err
 }
 
@@ -128,9 +133,11 @@ func (s *Store) RenewDeletionJob(ctx context.Context, id, worker string, lease t
 			AND lease_until > ?
 		RETURNING cancel_requested
 	`, now+lease.Milliseconds(), id, worker, now).Scan(&cancelled)
+
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, false, nil
 	}
+
 	return cancelled, err == nil, err
 }
 
@@ -154,13 +161,16 @@ func (s *Store) RecordDeletionProgress(ctx context.Context, id, worker string, d
 	if err != nil {
 		return err
 	}
+
 	n, err := tag.RowsAffected()
 	if err != nil {
 		return err
 	}
+
 	if n != 1 {
 		return errors.New("deletion job lease lost")
 	}
+
 	return nil
 }
 
@@ -184,13 +194,16 @@ func (s *Store) FinishDeletionJob(ctx context.Context, id, worker, status, messa
 	if err != nil {
 		return err
 	}
+
 	n, err := tag.RowsAffected()
 	if err != nil {
 		return err
 	}
+
 	if n != 1 {
 		return errors.New("deletion job lease lost")
 	}
+
 	return nil
 }
 
@@ -216,7 +229,9 @@ func (s *Store) CancelDeletionJob(ctx context.Context, id string, owner []byte) 
 	if err != nil {
 		return false, err
 	}
+
 	n, err := tag.RowsAffected()
+
 	return n > 0, err
 }
 

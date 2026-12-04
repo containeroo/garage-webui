@@ -22,8 +22,12 @@ func TestLoadMigrations(t *testing.T) {
 	t.Parallel()
 
 	files := fstest.MapFS{
-		"migrations/002_second.sql": {Data: []byte("SELECT 2")},
-		"migrations/001_first.sql":  {Data: []byte("SELECT 1")},
+		"migrations/002_second.sql": {Data: []byte(`
+			SELECT 2
+		`)},
+		"migrations/001_first.sql": {Data: []byte(`
+			SELECT 1
+		`)},
 	}
 	migrations, err := loadMigrations(files)
 	require.NoError(t, err)
@@ -131,9 +135,15 @@ func TestMigrationsIntegration(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(admin.Close)
 	schema := pgx.Identifier{fmt.Sprintf("webui_migration_test_%d", time.Now().UnixNano())}.Sanitize()
-	_, err = admin.Exec(ctx, "CREATE SCHEMA "+schema)
+	_, err = admin.Exec(ctx, `
+		CREATE SCHEMA
+	`+schema)
 	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = admin.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE") })
+	t.Cleanup(func() {
+		_, _ = admin.Exec(ctx, `
+			DROP SCHEMA
+		`+schema+` CASCADE`)
+	})
 	config, err := pgxpool.ParseConfig(dsn)
 	require.NoError(t, err)
 	config.ConnConfig.RuntimeParams["search_path"] = schema
@@ -163,19 +173,33 @@ func TestMigrationsIntegration(t *testing.T) {
 	migrations, err := loadMigrations(migrationFiles)
 	require.NoError(t, err)
 	var count int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM webui_schema_migrations").Scan(&count))
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT count(*)
+		FROM webui_schema_migrations
+	`).Scan(&count))
 	assert.Equal(t, len(migrations), count)
 	appliedBeforeFailure := count
 
 	files := fstest.MapFS{
-		"migrations/001_initial.sql": {Data: []byte("SELECT 1")},
-		"migrations/008_valid.sql":   {Data: []byte("CREATE TABLE migration_rollback_test (id integer)")},
+		"migrations/001_initial.sql": {Data: []byte(`
+			SELECT 1
+		`)},
+		"migrations/008_valid.sql": {Data: []byte(`
+			CREATE TABLE migration_rollback_test (
+				id integer
+			)
+		`)},
 		"migrations/009_invalid.sql": {Data: []byte("THIS IS INVALID SQL")},
 	}
 	require.Error(t, store.migrate(ctx, logger, files))
 	var tableExists bool
-	require.NoError(t, pool.QueryRow(ctx, "SELECT to_regclass('migration_rollback_test') IS NOT NULL").Scan(&tableExists))
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT to_regclass('migration_rollback_test') IS NOT NULL
+	`).Scan(&tableExists))
 	assert.False(t, tableExists)
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM webui_schema_migrations").Scan(&count))
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT count(*)
+		FROM webui_schema_migrations
+	`).Scan(&count))
 	assert.Equal(t, appliedBeforeFailure, count)
 }

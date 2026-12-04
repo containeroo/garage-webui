@@ -54,7 +54,10 @@ func TestSessionsPersistAndExpire(t *testing.T) {
 	assert.ErrorIs(t, err, storage.ErrSessionNotFound)
 	require.NoError(t, reopened.CleanupExpiredAuth(ctx))
 	var count int
-	require.NoError(t, reopened.db.QueryRowContext(ctx, `SELECT count(*) FROM webui_sessions`).Scan(&count))
+	require.NoError(t, reopened.db.QueryRowContext(ctx, `
+		SELECT count(*)
+		FROM webui_sessions
+	`).Scan(&count))
 	assert.Zero(t, count)
 	require.NoError(t, reopened.Ping(ctx))
 }
@@ -203,11 +206,17 @@ func TestConcurrentLoginBudget(t *testing.T) {
 	assert.True(t, ok)
 	_, err = reopened.AllowLogin(ctx, "")
 	require.Error(t, err)
-	_, err = reopened.db.ExecContext(ctx, `UPDATE webui_login_attempts SET window_start=?`, time.Now().Add(-10*time.Minute).Unix())
+	_, err = reopened.db.ExecContext(ctx, `
+		UPDATE webui_login_attempts
+		SET window_start = ?
+	`, time.Now().Add(-10*time.Minute).Unix())
 	require.NoError(t, err)
 	require.NoError(t, reopened.CleanupExpiredLoginAttempts(ctx))
 	var count int
-	require.NoError(t, reopened.db.QueryRowContext(ctx, `SELECT count(*) FROM webui_login_attempts`).Scan(&count))
+	require.NoError(t, reopened.db.QueryRowContext(ctx, `
+		SELECT count(*)
+		FROM webui_login_attempts
+	`).Scan(&count))
 	assert.Zero(t, count)
 }
 

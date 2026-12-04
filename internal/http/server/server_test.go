@@ -51,9 +51,13 @@ func TestGarageCredentialFlow(t *testing.T) {
 	require.NoError(t, err)
 	defer pool.Close()
 	schema := pgx.Identifier{fmt.Sprintf("credential_test_%d", time.Now().UnixNano())}.Sanitize()
-	_, err = pool.Exec(ctx, "CREATE SCHEMA "+schema)
+	_, err = pool.Exec(ctx, `
+		CREATE SCHEMA
+	`+schema)
 	require.NoError(t, err)
-	defer pool.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE") // nolint:errcheck
+	defer pool.Exec(ctx, `
+		DROP SCHEMA
+	`+schema+` CASCADE`) // nolint:errcheck
 	config, err := pgxpool.ParseConfig(dsn)
 	require.NoError(t, err)
 	config.ConnConfig.RuntimeParams["search_path"] = schema
