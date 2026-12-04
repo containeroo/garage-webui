@@ -74,6 +74,11 @@ type searchPageOptions struct {
 	excludeDirect bool
 }
 
+// excludesKey reports whether a direct root object belongs to a separate search partition.
+func (options searchPageOptions) excludesKey(key string) bool {
+	return options.excludeDirect && !strings.Contains(strings.TrimPrefix(key, options.rootPrefix), "/")
+}
+
 // searchPage fetches one authorized S3 page and matches its filenames.
 func (s *Service) searchPage(
 	ctx context.Context,
@@ -112,16 +117,19 @@ func (s *Service) searchPage(
 		NextToken: page.NextToken,
 		Prefixes:  page.Prefixes,
 	}
+
 	for _, item := range page.Items {
-		if options.excludeDirect && !strings.Contains(strings.TrimPrefix(item.Key, options.rootPrefix), "/") {
+		if options.excludesKey(item.Key) {
 			continue
 		}
 		result.Scanned++
 		name := item.Key[strings.LastIndex(item.Key, "/")+1:]
+
 		if strings.Contains(strings.ToLower(name), query) {
 			result.Items = append(result.Items, item)
 		}
 	}
+
 	return result, nil
 }
 
@@ -139,13 +147,16 @@ func (s *Service) Search(ctx context.Context, kind credential.Kind, input Search
 		if err != nil {
 			return SearchResult{}, err
 		}
+
 		result.Items = append(result.Items, page.Items...)
 		result.Scanned += page.Scanned
+
 		cursor = page.NextToken
 		if cursor == "" {
 			break
 		}
 	}
 	result.NextToken = cursor
+
 	return result, nil
 }

@@ -38,9 +38,11 @@ func (s *Service) StreamSearch(
 	if strings.TrimSpace(input.Query) == "" || len(input.Query) > MaxSearchQueryBytes {
 		return ErrInvalid
 	}
+
 	if input.Continuation != "" {
 		return s.streamSearchPrefix(ctx, kind, input, input.Prefix, reader, emit, false)
 	}
+
 	return s.streamSearchConcurrent(ctx, kind, input, reader, emit)
 }
 
@@ -114,11 +116,13 @@ func (s *Service) streamSearchConcurrent(
 	if err := s.discoverSearchPartitions(ctx, kind, input, input.Prefix, 0, reader, send, enqueue); err != nil {
 		report(err)
 	}
+
 	close(tasks)
 	workers.Wait()
 	if firstErr != nil {
 		return firstErr
 	}
+
 	return parent.Err()
 }
 
@@ -149,14 +153,17 @@ func (s *Service) discoverSearchPartitions(
 	start := func() error {
 		groups := searchPartitions(pending, prefix)
 		fallback = len(groups) == 1 && groups[0] == prefix
+
 		for _, group := range groups {
 			if err := enqueue(searchPartition{prefix: group, rootPrefix: prefix}); err != nil {
 				return err
 			}
 			lastGroup = group
 		}
+
 		started = true
 		pending = nil
+
 		return nil
 	}
 
@@ -165,13 +172,13 @@ func (s *Service) discoverSearchPartitions(
 		if err != nil {
 			return err
 		}
+
 		if err := checkSearchCursor(page.NextToken, seen); err != nil {
 			return err
 		}
+
 		for _, child := range page.Prefixes {
-			relative := strings.TrimPrefix(child, prefix)
-			if !strings.HasPrefix(child, prefix) || !strings.HasSuffix(relative, "/") ||
-				strings.Count(relative, "/") != 1 || !utf8.ValidString(child) {
+			if !validSearchChildPrefix(prefix, child) {
 				return errors.New("invalid garage search prefix")
 			}
 		}
@@ -214,6 +221,13 @@ func (s *Service) discoverSearchPartitions(
 		return s.discoverSearchPartitions(ctx, kind, input, pending[0], depth+1, reader, emit, enqueue)
 	}
 	return start()
+}
+
+// validSearchChildPrefix accepts one UTF-8 child folder directly below the parent.
+func validSearchChildPrefix(parent, child string) bool {
+	relative := strings.TrimPrefix(child, parent)
+	return strings.HasPrefix(child, parent) && strings.HasSuffix(relative, "/") &&
+		strings.Count(relative, "/") == 1 && utf8.ValidString(child)
 }
 
 // nextSearchPartition chooses the shortest prefix that separates a newly

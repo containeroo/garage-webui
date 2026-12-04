@@ -450,7 +450,7 @@ func (e *execution) listFirstPage(ctx context.Context, bucket, prefix string) ([
 	// Garage requests encoding-type=url. PathUnescape does not turn literal + into spaces.
 	for _, item := range page.Contents {
 		key, err := url.PathUnescape(item.Key)
-		if err != nil || !strings.HasPrefix(key, prefix) || !objectpath.ValidDeleteObjectKey(key) {
+		if err != nil || !validListingKey(prefix, key) {
 			return nil, nil, errors.New("invalid S3 listing key")
 		}
 		keys = append(keys, key)
@@ -458,13 +458,23 @@ func (e *execution) listFirstPage(ctx context.Context, bucket, prefix string) ([
 
 	for _, item := range page.Prefixes {
 		child, err := url.PathUnescape(item.Prefix)
-		if err != nil || !validFolder(child) || !strings.HasPrefix(child, prefix) || child == prefix {
+		if err != nil || !validListingChild(prefix, child) {
 			return nil, nil, errors.New("invalid S3 listing folder")
 		}
 		children = append(children, child)
 	}
 
 	return keys, children, nil
+}
+
+// validListingKey restricts deletion to valid object keys under the requested prefix.
+func validListingKey(prefix, key string) bool {
+	return strings.HasPrefix(key, prefix) && objectpath.ValidDeleteObjectKey(key)
+}
+
+// validListingChild restricts traversal to a proper child of the requested prefix.
+func validListingChild(prefix, child string) bool {
+	return validFolder(child) && strings.HasPrefix(child, prefix) && child != prefix
 }
 
 // deleteFolder repeatedly scans the first page to avoid invalid continuation tokens after mutations.

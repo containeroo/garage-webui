@@ -113,7 +113,7 @@ func Open(ctx context.Context, rawURL string, logger *slog.Logger) (*Store, erro
 // databasePath accepts sqlite:///absolute/path and sqlite:relative/path URLs.
 func databasePath(rawURL string) (string, error) {
 	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme != "sqlite" || u.Host != "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+	if err != nil || !validSQLiteURL(u) {
 		return "", errors.New("SQLite URL must be sqlite:///absolute/path or sqlite:relative/path, without URL options")
 	}
 	path := u.Path
@@ -124,6 +124,12 @@ func databasePath(rawURL string) (string, error) {
 		return "", errors.New("SQLite requires a persistent database file")
 	}
 	return filepath.Abs(path)
+}
+
+// validSQLiteURL permits only a SQLite path without an authority or URL options.
+func validSQLiteURL(u *url.URL) bool {
+	return u.Scheme == "sqlite" && u.Host == "" && u.User == nil &&
+		u.RawQuery == "" && !u.ForceQuery && u.Fragment == ""
 }
 
 // Ping checks database availability for readiness probes.

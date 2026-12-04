@@ -144,7 +144,7 @@ func (s *Presigner) multipartURL(method, bucket, key, uploadID string, now time.
 // CopyURL signs a source-bound server-side copy within one bucket.
 // The browser must supply the returned exact x-amz-copy-source header.
 func (s *Presigner) CopyURL(bucket, source, target string, now time.Time) (signedURL, copySource string, err error) {
-	if !validBucket(bucket) || !objectpath.ValidObjectKey(source) || !objectpath.ValidObjectKey(target) || source == target {
+	if !validCopyTarget(bucket, source, target) {
 		return "", "", errors.New("invalid copy source or destination")
 	}
 
@@ -156,11 +156,11 @@ func (s *Presigner) CopyURL(bucket, source, target string, now time.Time) (signe
 
 // CopyPartURL signs a ranged copy part with both source and range bound to SigV4.
 func (s *Presigner) CopyPartURL(bucket, source, target, uploadID string, part int, start, end int64, now time.Time) (signedURL string, requiredHeaders map[string]string, err error) {
-	if !validBucket(bucket) || !objectpath.ValidObjectKey(source) || !objectpath.ValidObjectKey(target) || source == target {
+	if !validCopyTarget(bucket, source, target) {
 		return "", nil, errors.New("invalid multipart copy source or target")
 	}
 
-	if !validUploadID(uploadID) || part < 1 || part > maxMultipartParts || start < 0 || end < start || end-start >= 5<<30 {
+	if !validCopyPart(uploadID, part, start, end) {
 		return "", nil, errors.New("invalid multipart copy part")
 	}
 
@@ -175,6 +175,17 @@ func (s *Presigner) CopyPartURL(bucket, source, target, uploadID string, part in
 	address, err := s.signedWithHeaders(http.MethodPut, "/"+bucket+"/"+target, query, headers, now)
 
 	return address, headers, err
+}
+
+// validCopyTarget requires a valid bucket alias and distinct, valid object keys.
+func validCopyTarget(bucket, source, target string) bool {
+	return validBucket(bucket) && objectpath.ValidObjectKey(source) && validCopyDestination(source, target)
+}
+
+// validCopyPart bounds the upload ID, part number and inclusive source range.
+func validCopyPart(uploadID string, part int, start, end int64) bool {
+	return validUploadID(uploadID) && part >= 1 && part <= maxMultipartParts &&
+		start >= 0 && end >= start && end-start < MaxUploadSize
 }
 
 // validUploadID bounds Garage's opaque multipart identifier.
