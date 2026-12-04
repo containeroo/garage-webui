@@ -35,7 +35,6 @@ ARG LDFLAGS="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}"
 COPY cmd/garage-webui/ cmd/garage-webui/
 COPY internal/ internal/
 COPY web/ web/
-COPY themes/ themes/
 COPY --from=frontend /src/web/dist web/dist
 
 # Build the binary.
