@@ -53,4 +53,4 @@ Sign in with a Garage admin token for administration, or an S3 access key and se
 
 ## License
 
-No license has been specified in the current repository snapshot.
+Licensed under the [Apache License, Version 2.0](LICENSE).
