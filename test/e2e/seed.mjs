@@ -1,8 +1,45 @@
-// Populate a new bucket in the dedicated manual-test stack through the Web UI APIs.
+import { seedKey } from "./seed-keys.mjs";
+import { scanSeedIndices } from "./seed-state.mjs";
+
+// Seed a new manual E2E bucket, fill missing deterministic keys, or append new keys.
 const port = process.env.E2E_WEBUI_PORT || "18080";
+const mode = process.env.E2E_SEED_MODE || "create";
 const count = Number(process.env.E2E_OBJECT_COUNT || "1000");
-if (!Number.isSafeInteger(count) || count < 0) {
-  throw new Error("E2E_OBJECT_COUNT must be a non-negative integer");
+const bucketName = process.env.E2E_BUCKET;
+const directoryCount =
+  process.env.E2E_DIRECTORY_COUNT === undefined
+    ? undefined
+    : Number(process.env.E2E_DIRECTORY_COUNT);
+
+if (!["create", "resume", "append"].includes(mode)) {
+  throw new Error("E2E_SEED_MODE must be create, resume or append");
+}
+if (
+  !Number.isSafeInteger(count) ||
+  count < 0 ||
+  (mode === "append" && count === 0)
+) {
+  throw new Error(
+    "E2E_OBJECT_COUNT must be a non-negative integer (positive for append)",
+  );
+}
+if (
+  directoryCount !== undefined &&
+  (!Number.isSafeInteger(directoryCount) ||
+    directoryCount < 1 ||
+    (mode !== "append" && directoryCount > count))
+) {
+  throw new Error(
+    "E2E_DIRECTORY_COUNT must be positive and, except in append mode, no greater than E2E_OBJECT_COUNT",
+  );
+}
+if (mode !== "create" && (!bucketName || !bucketName.trim())) {
+  throw new Error(
+    "E2E_BUCKET is required for resume and append; no bucket will be created",
+  );
+}
+if (mode === "create" && bucketName) {
+  throw new Error("E2E_BUCKET is only supported for resume and append");
 }
 
 const origin = `http://localhost:${port}`;
@@ -17,7 +54,7 @@ async function request(path, options = {}) {
   return response;
 }
 
-// Compose reports a started container before the application is necessarily ready.
+// Compose can report the Web UI container running before its API is ready.
 for (let attempt = 0; ; attempt++) {
   try {
     await request("/api/session");
@@ -39,18 +76,77 @@ const cookie = login.headers
   .join("; ");
 if (!cookie) throw new Error("Login did not return a session cookie");
 const authenticated = { ...headers, Cookie: cookie };
-const bucket = `manual-e2e-${Date.now()}`;
-const created = await request("/api/garage/CreateBucket", {
-  method: "POST",
-  headers: authenticated,
-  body: JSON.stringify({ globalAlias: bucket }),
-});
-const { id: bucketId } = await created.json();
-if (!bucketId) throw new Error("Garage did not return a bucket ID");
-console.log(`Seeding ${count.toLocaleString()} objects into ${bucket}...`);
+
+let bucket;
+let bucketId;
+if (mode === "create") {
+  bucket = `manual-e2e-${Date.now()}`;
+  const created = await request("/api/garage/CreateBucket", {
+    method: "POST",
+    headers: authenticated,
+    body: JSON.stringify({ globalAlias: bucket }),
+  });
+  ({ id: bucketId } = await created.json());
+  if (!bucketId) throw new Error("Garage did not return a bucket ID");
+} else {
+  bucket = bucketName;
+  const response = await request("/api/garage/ListBuckets", {
+    headers: authenticated,
+  });
+  const buckets = await response.json();
+  const matches = buckets.filter((entry) =>
+    entry.globalAliases?.includes(bucket),
+  );
+  if (matches.length !== 1 || !matches[0].id)
+    throw new Error(
+      `Could not uniquely resolve existing Garage bucket ${bucket}`,
+    );
+  bucketId = matches[0].id;
+}
+
+// Resume uses an index bitmap so even interrupted concurrent uploads are detected correctly.
+// Append finds the largest existing index, leaving all existing keys untouched.
+let existing;
+let start = 0;
+let end = count;
+if (mode !== "create") {
+  existing = mode === "resume" ? new Uint8Array(count) : undefined;
+  let maxIndex = -1;
+  console.log(`Scanning existing seed objects in ${bucket}...`);
+  const response = await request("/api/objects/search", {
+    method: "POST",
+    headers: authenticated,
+    body: JSON.stringify({ bucketId, query: "report-" }),
+  });
+  const stats = await scanSeedIndices(
+    response.body,
+    directoryCount,
+    (index) => {
+      if (existing && index < existing.length) existing[index] = 1;
+      if (index > maxIndex) maxIndex = index;
+    },
+  );
+  console.log(
+    `Scanned ${stats.scanned.toLocaleString()} objects; found ${stats.found.toLocaleString()} matching seed keys`,
+  );
+  if (mode === "append") {
+    start = maxIndex + 1;
+    end = start + count;
+    if (!Number.isSafeInteger(end))
+      throw new Error("seed index exceeds safe integer range");
+  }
+}
+
+const total =
+  mode === "resume"
+    ? count - existing.reduce((sum, found) => sum + found, 0)
+    : count;
+console.log(
+  `${mode}: ${total.toLocaleString()} new objects in ${bucket} (indices ${start.toLocaleString()}–${Math.max(start, end - 1).toLocaleString()})`,
+);
 
 async function upload(index) {
-  const key = `backups/${Math.floor(index / 100)}/report-${String(index).padStart(8, "0")}.txt`;
+  const key = seedKey(index, directoryCount);
   const signed = await request("/api/uploads/presign", {
     method: "POST",
     headers: authenticated,
@@ -62,22 +158,34 @@ async function upload(index) {
     throw new Error(`Upload failed for ${key}: HTTP ${response.status}`);
 }
 
-// Provision the scoped key before issuing concurrent uploads.
-if (count > 0) await upload(0);
-for (let start = 1; start < count; start += 20) {
-  await Promise.all(
-    Array.from({ length: Math.min(20, count - start) }, (_, offset) =>
-      upload(start + offset),
-    ),
-  );
-  const completed = Math.min(count, start + 20);
-  if (
-    completed === count ||
-    Math.floor((start - 1) / 5000) < Math.floor((completed - 1) / 5000)
-  ) {
+let completed = 0;
+let batch = [];
+let initialized = false;
+async function flush() {
+  if (batch.length === 0) return;
+  await Promise.all(batch.map(upload));
+  completed += batch.length;
+  batch = [];
+  if (completed % 5000 < 20 || completed === total) {
     console.log(
-      `Seeded ${completed.toLocaleString()} / ${count.toLocaleString()} objects`,
+      `Uploaded ${completed.toLocaleString()} / ${total.toLocaleString()} new objects`,
     );
   }
 }
-console.log(`Ready: bucket ${bucket} (${count.toLocaleString()} objects)`);
+
+for (let index = start; index < end; index++) {
+  if (existing?.[index]) continue;
+  // Provision the bucket-scoped key once before issuing concurrent uploads.
+  if (!initialized) {
+    await upload(index);
+    initialized = true;
+    completed++;
+    continue;
+  }
+  batch.push(index);
+  if (batch.length === 20) await flush();
+}
+await flush();
+console.log(
+  `Ready: ${bucket} (${completed.toLocaleString()} objects uploaded by this run)`,
+);

@@ -5,6 +5,8 @@ E2E_PROJECT ?= garage-webui-manual-e2e
 E2E_WEBUI_PORT ?= 18080
 E2E_S3_PORT ?= 13900
 E2E_OBJECT_COUNT ?= 1000
+E2E_SCALE_OBJECT_COUNT ?= 1000000
+E2E_SCALE_DIRECTORY_COUNT ?= 64000
 E2E_MANUAL_COMPOSE := docker compose -p $(E2E_PROJECT) -f test/e2e/compose.manual.yaml
 export E2E_WEBUI_PORT E2E_S3_PORT E2E_OBJECT_COUNT
 ROUTE_PREFIX ?=
@@ -100,6 +102,7 @@ run: dev-up frontend ## Run the application locally.
 
 test: frontend ## Run frontend and Go tests and static analysis.
 	cd web && npm test
+	node --test test/e2e/seed*.test.mjs
 	go test ./...
 	go vet ./...
 
@@ -109,14 +112,26 @@ test-e2e: ## Build, run all E2E tests in an isolated stack, then clean it up.
 test-e2e-existing: ## Run browser tests against a separately managed isolated application (set E2E_BASE_URL).
 	cd web && npm run test:e2e
 
-.PHONY: e2e-up e2e-seed e2e-down e2e-logs e2e-reset
-e2e-up: ## Start the manual E2E stack and seed a new test bucket.
+.PHONY: e2e-start e2e-up e2e-up-large e2e-seed e2e-resume e2e-append e2e-down e2e-logs e2e-reset
+e2e-start: ## Start the persistent manual E2E stack without creating a bucket.
 	$(E2E_MANUAL_COMPOSE) up -d --build --wait
+
+e2e-up: e2e-start ## Start the manual E2E stack and seed a new test bucket.
 	$(MAKE) e2e-seed
 	@printf 'Web UI: http://localhost:%s\nAdmin token: local-garage-admin-token\nStop: make e2e-down\n' '$(E2E_WEBUI_PORT)'
 
 e2e-seed: ## Seed a new manual-test bucket (E2E_OBJECT_COUNT defaults to 1000).
 	node test/e2e/seed.mjs
+
+e2e-up-large: e2e-start ## Start the manual stack and seed 1 million objects in 64,000 directories.
+	E2E_OBJECT_COUNT='$(E2E_SCALE_OBJECT_COUNT)' E2E_DIRECTORY_COUNT='$(E2E_SCALE_DIRECTORY_COUNT)' node test/e2e/seed.mjs
+	@printf 'Web UI: http://localhost:%s\nAdmin token: local-garage-admin-token\nStop: make e2e-down\n' '$(E2E_WEBUI_PORT)'
+
+e2e-resume: ## Fill missing keys up to E2E_SCALE_OBJECT_COUNT in E2E_BUCKET (default 1 million).
+	E2E_BUCKET='$(E2E_BUCKET)' E2E_SEED_MODE=resume E2E_OBJECT_COUNT='$(E2E_SCALE_OBJECT_COUNT)' E2E_DIRECTORY_COUNT='$(E2E_SCALE_DIRECTORY_COUNT)' node test/e2e/seed.mjs
+
+e2e-append: ## Add E2E_OBJECT_COUNT new keys after the highest index in E2E_BUCKET.
+	E2E_BUCKET='$(E2E_BUCKET)' E2E_SEED_MODE=append E2E_DIRECTORY_COUNT='$(E2E_SCALE_DIRECTORY_COUNT)' node test/e2e/seed.mjs
 
 e2e-down: ## Stop the manual E2E stack, preserving its data.
 	$(E2E_MANUAL_COMPOSE) down --remove-orphans

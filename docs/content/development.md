@@ -37,6 +37,26 @@ Run `E2E_DATABASE=sqlite E2E_SEARCH_MILLION=1 make test-e2e` for the one-million
 
 For manual testing, `make e2e-up` builds and starts a separate Garage and Web UI stack and seeds a new bucket with 1,000 nested objects. Open `http://localhost:18080` and sign in with `local-garage-admin-token`. Set `E2E_OBJECT_COUNT` to change the seed size (for example, `make e2e-up E2E_OBJECT_COUNT=10000`); large values take considerable time and disk space. Each `e2e-up` or `make e2e-seed` creates a new bucket, preserving earlier test data. Use `make e2e-logs` to follow logs and `make e2e-down` to stop the stack while keeping its volumes. `make e2e-reset` deletes this dedicated stack's volumes. Ports can be changed with `E2E_WEBUI_PORT` and `E2E_S3_PORT`; pass the same values to subsequent commands.
 
+Use `make e2e-up-large` to start the manual stack and seed a new bucket with 1,000,000 objects across exactly 64,000 root-level virtual directories. It creates 15 or 16 objects per directory. Seeding can take many hours and requires substantial disk space. For a smaller trial, override both values, for example `make e2e-up-large E2E_SCALE_OBJECT_COUNT=1000 E2E_SCALE_DIRECTORY_COUNT=64`.
+
+The manual stack retains buckets after an interrupted seed. To **resume the same bucket** without overwriting previously uploaded seed objects, find its `manual-e2e-...` alias in the Web UI and run:
+
+```sh
+make e2e-resume E2E_BUCKET=manual-e2e-1234567890123
+```
+
+The resume target scans the existing bucket through the Web UI's streaming search, then fills any missing seeded keys from index 0 through `E2E_SCALE_OBJECT_COUNT - 1` (1,000,000 by default). It uses `E2E_SCALE_DIRECTORY_COUNT` (64,000 by default); keep this the same as the original `e2e-up-large` run. This handles gaps caused by interrupted concurrent uploads. The initial scan can take time for very large buckets. A truncated or failed scan stops seeding rather than assuming the bucket is empty.
+
+To **append** more keys after the highest existing seed index in the same bucket, preserving existing objects:
+
+```sh
+make e2e-append E2E_BUCKET=manual-e2e-1234567890123 E2E_OBJECT_COUNT=250000
+```
+
+`E2E_OBJECT_COUNT` on `e2e-append` is the number of _additional_ objects (default 1,000), rather than a target total. It does not fill earlier gaps; use resume first if the original run was interrupted. Both targets require an existing bucket alias and never create or delete a bucket. `make e2e-start` restarts the manual stack without creating another bucket; `make e2e-down` preserves volumes and `make e2e-reset` removes them. Resume and append operate against the already-running manual stack.
+
+The new modes are intended for buckets created with `e2e-up-large` and the same deterministic directory layout. Change `E2E_SCALE_DIRECTORY_COUNT` when resuming a run that used a nondefault directory count.
+
 Browser E2E tests live in `test/e2e` and are run from the `web` package by the existing Playwright configuration.
 
 ## Background deletion checks
