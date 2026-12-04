@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/containeroo/garage-webui/internal/application/objects"
 	"github.com/containeroo/garage-webui/internal/http/middleware"
@@ -43,51 +44,79 @@ func decodeSearchRequest(w http.ResponseWriter, r *http.Request) (searchRequest,
 	return input, nil
 }
 
-// SearchObjects responds with one bounded batch of recursive search results.
+// SearchObjects streams recursive filename matches as one NDJSON batch per S3 listing page.
 func SearchObjects(services ObjectServices, reader objects.ListingReader) http.HandlerFunc {
+	// searchItem contains public metadata for one matching object.
 	type searchItem struct {
 		Key      string `json:"key"`
 		Size     int64  `json:"size"`
 		Modified string `json:"modified"`
 	}
-	type searchResponse struct {
-		Items     []searchItem `json:"items"`
-		NextToken string       `json:"nextToken"`
-		Scanned   int          `json:"scanned"`
+	// searchEvent is a single streamed batch, completion, or error notification.
+	type searchEvent struct {
+		Type    string       `json:"type"`
+		Items   []searchItem `json:"items"`
+		Scanned int          `json:"scanned"`
+		Message string       `json:"message,omitempty"`
 	}
+
 	return func(w http.ResponseWriter, r *http.Request) {
 		input, err := decodeSearchRequest(w, r)
 		if err != nil {
 			httpresponse.Problem(w, http.StatusBadRequest, "invalid search request")
 			return
 		}
+
 		id, _ := middleware.RequestIdentity(r)
 		service, err := services.ForIdentity(id)
 		if err != nil {
 			httpresponse.Problem(w, http.StatusForbidden, "object services unavailable")
 			return
 		}
-		result, err := service.Search(r.Context(), id.Credential.Kind, objects.SearchInput{
+
+		controller := http.NewResponseController(w)
+		started := false
+		// send serializes each page separately and flushes it to the connected browser.
+		send := func(event searchEvent) error {
+			if !started {
+				// Search scans may exceed the general HTTP write timeout.
+				// Cancellation remains tied to the request context and disconnection.
+				_ = controller.SetWriteDeadline(time.Time{})
+				w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-store, no-transform")
+				w.Header().Set("X-Accel-Buffering", "no")
+				started = true
+			}
+			if err := json.NewEncoder(w).Encode(event); err != nil {
+				return err
+			}
+			return controller.Flush()
+		}
+
+		err = service.StreamSearch(r.Context(), id.Credential.Kind, objects.SearchInput{
 			BucketID:     input.BucketID,
 			Prefix:       input.Prefix,
 			Query:        input.Query,
 			Continuation: input.Continuation,
-		}, reader)
+		}, reader, func(batch objects.SearchResult) error {
+			items := make([]searchItem, 0, len(batch.Items))
+			for _, item := range batch.Items {
+				items = append(items, searchItem{Key: item.Key, Size: item.Size, Modified: item.Modified})
+			}
+			return send(searchEvent{Type: "batch", Items: items, Scanned: batch.Scanned})
+		})
 		if err != nil {
-			httpresponse.Problem(w, transferErrorStatus(err), "cannot search objects")
+			if r.Context().Err() != nil {
+				return
+			}
+			if !started {
+				httpresponse.Problem(w, transferErrorStatus(err), "cannot search objects")
+				return
+			}
+			_ = send(searchEvent{Type: "error", Message: "cannot search objects"})
 			return
 		}
 
-		response := searchResponse{Items: make([]searchItem, 0, len(result.Items)), NextToken: result.NextToken, Scanned: result.Scanned}
-		for _, item := range result.Items {
-			response.Items = append(response.Items, searchItem{
-				Key:      item.Key,
-				Size:     item.Size,
-				Modified: item.Modified,
-			})
-		}
-
-		w.Header().Set("Cache-Control", "no-store")
-		httpresponse.Respond(w, http.StatusOK, response)
+		_ = send(searchEvent{Type: "done"})
 	}
 }

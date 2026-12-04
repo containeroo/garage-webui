@@ -62,33 +62,67 @@ type SearchResult struct {
 	Scanned int
 }
 
+// searchPage fetches one authorized S3 page and matches its filenames.
+func (s *Service) searchPage(
+	ctx context.Context,
+	kind credential.Kind,
+	input SearchInput,
+	query, cursor string,
+	reader ListingReader,
+) (SearchResult, error) {
+	if err := ctx.Err(); err != nil {
+		return SearchResult{}, err
+	}
+
+	prepared, err := s.Prepare(ctx, kind, Request{
+		BucketID:     input.BucketID,
+		Action:       objectaction.List,
+		Prefix:       input.Prefix,
+		Continuation: cursor,
+		Recursive:    true,
+	}, time.Now())
+	if err != nil {
+		return SearchResult{}, err
+	}
+
+	page, err := reader.List(ctx, prepared.URL)
+	if err != nil {
+		return SearchResult{}, err
+	}
+	if page.NextToken != "" && page.NextToken == cursor {
+		return SearchResult{}, errors.New("repeated listing cursor")
+	}
+
+	result := SearchResult{
+		Items:     make([]ObjectMetadata, 0),
+		NextToken: page.NextToken,
+		Scanned:   len(page.Items),
+	}
+	for _, item := range page.Items {
+		name := item.Key[strings.LastIndex(item.Key, "/")+1:]
+		if strings.Contains(strings.ToLower(name), query) {
+			result.Items = append(result.Items, item)
+		}
+	}
+	return result, nil
+}
+
 // Search scans a bounded number of recursive listing pages for matching filenames.
 func (s *Service) Search(ctx context.Context, kind credential.Kind, input SearchInput, reader ListingReader) (SearchResult, error) {
 	if strings.TrimSpace(input.Query) == "" || len(input.Query) > MaxSearchQueryBytes {
 		return SearchResult{}, ErrInvalid
 	}
+
 	result := SearchResult{Items: []ObjectMetadata{}}
 	cursor := input.Continuation
 	query := strings.ToLower(input.Query)
 	for range SearchBatchPages {
-		prepared, err := s.Prepare(ctx, kind, Request{BucketID: input.BucketID, Action: objectaction.List, Prefix: input.Prefix, Continuation: cursor, Recursive: true}, time.Now())
+		page, err := s.searchPage(ctx, kind, input, query, cursor, reader)
 		if err != nil {
 			return SearchResult{}, err
 		}
-		page, err := reader.List(ctx, prepared.URL)
-		if err != nil {
-			return SearchResult{}, err
-		}
-		if page.NextToken != "" && page.NextToken == cursor {
-			return SearchResult{}, errors.New("repeated listing cursor")
-		}
-		result.Scanned += len(page.Items)
-		for _, item := range page.Items {
-			name := item.Key[strings.LastIndex(item.Key, "/")+1:]
-			if strings.Contains(strings.ToLower(name), query) {
-				result.Items = append(result.Items, item)
-			}
-		}
+		result.Items = append(result.Items, page.Items...)
+		result.Scanned += page.Scanned
 		cursor = page.NextToken
 		if cursor == "" {
 			break
@@ -96,4 +130,44 @@ func (s *Service) Search(ctx context.Context, kind credential.Kind, input Search
 	}
 	result.NextToken = cursor
 	return result, nil
+}
+
+// StreamSearch scans until completion and emits one bounded batch per S3 listing page.
+// The callback runs synchronously so client cancellation stops further Garage requests.
+func (s *Service) StreamSearch(
+	ctx context.Context,
+	kind credential.Kind,
+	input SearchInput,
+	reader ListingReader,
+	emit func(SearchResult) error,
+) error {
+	if strings.TrimSpace(input.Query) == "" || len(input.Query) > MaxSearchQueryBytes {
+		return ErrInvalid
+	}
+
+	cursor := input.Continuation
+	seen := map[string]struct{}{}
+	if cursor != "" {
+		seen[cursor] = struct{}{}
+	}
+	query := strings.ToLower(input.Query)
+	for {
+		page, err := s.searchPage(ctx, kind, input, query, cursor, reader)
+		if err != nil {
+			return err
+		}
+		if page.NextToken != "" {
+			if _, ok := seen[page.NextToken]; ok {
+				return errors.New("repeated listing cursor")
+			}
+			seen[page.NextToken] = struct{}{}
+		}
+		if err := emit(page); err != nil {
+			return err
+		}
+		cursor = page.NextToken
+		if cursor == "" {
+			return nil
+		}
+	}
 }

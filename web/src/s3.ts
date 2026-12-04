@@ -1,6 +1,6 @@
 import { fetchS3, s3AccessError } from "./s3-request";
 import { ObjectAction } from "./domain";
-import { request } from "./api";
+import { request, responseProblem } from "./api";
 import { abortMultipart } from "./multipart";
 
 /** A backend operation URL or an explicitly requested signed S3 transfer. */
@@ -208,19 +208,102 @@ export async function listObjects(
   return parseListPage(await response.text());
 }
 
-/** Search one bounded batch of recursive object listings. */
-export function searchObjects(
+/** A streamed search listing page and its incremental scan count. */
+export type SearchBatch = {
+  /** Matching objects on this listing page. */
+  items: ObjectItem[];
+  /** Number of objects scanned on this listing page, including nonmatches. */
+  scanned: number;
+};
+
+/** streamSearchObjects consumes one newline-delimited JSON stream and reports pages incrementally. */
+export async function streamSearchObjects(
   bucketId: string,
   prefix: string,
   query: string,
-  continuationToken: string,
   signal: AbortSignal,
-): Promise<{ items: ObjectItem[]; nextToken: string; scanned: number }> {
-  return request("api/objects/search", {
+  onBatch: (batch: SearchBatch) => void,
+): Promise<void> {
+  const response = await fetch(new URL("api/objects/search", document.baseURI), {
     method: "POST",
-    body: JSON.stringify({ bucketId, prefix, query, continuationToken }),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ bucketId, prefix, query }),
     signal,
   });
+  if (!response.ok) throw await responseProblem(response);
+  if (!response.body) throw new Error("search response does not support streaming");
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const maxLineLength = 8 * 1024 * 1024;
+  let pending = "";
+  let completed = false;
+
+  // handleLine validates the event envelope before forwarding any result to React.
+  function handleLine(line: string) {
+    if (!line.trim()) return;
+    const event: unknown = JSON.parse(line);
+    if (!event || typeof event !== "object" || !("type" in event)) {
+      throw new Error("invalid search stream event");
+    }
+    if (completed) throw new Error("unexpected search event after completion");
+    if (event.type === "done") {
+      completed = true;
+      return;
+    }
+    if (event.type === "error") {
+      throw new Error(
+        "message" in event && typeof event.message === "string"
+          ? event.message
+          : "cannot search objects",
+      );
+    }
+    if (
+      event.type !== "batch" ||
+      !("items" in event) ||
+      !Array.isArray(event.items) ||
+      !("scanned" in event) ||
+      typeof event.scanned !== "number" ||
+      !Number.isSafeInteger(event.scanned) ||
+      event.scanned < 0
+    ) {
+      throw new Error("invalid search stream event");
+    }
+    onBatch({ items: event.items as ObjectItem[], scanned: event.scanned });
+  }
+
+  // consumeLines parses complete NDJSON records while preserving split UTF-8 and JSON lines.
+  function consumeLines() {
+    let newline = pending.indexOf("\n");
+    while (newline !== -1) {
+      if (newline > maxLineLength) throw new Error("search event is too large");
+      handleLine(pending.slice(0, newline));
+      pending = pending.slice(newline + 1);
+      newline = pending.indexOf("\n");
+    }
+    if (pending.length > maxLineLength) throw new Error("search event is too large");
+  }
+
+  let finished = false;
+  try {
+    while (true) {
+      signal.throwIfAborted();
+      const { value, done } = await reader.read();
+      if (done) break;
+      pending += decoder.decode(value, { stream: true });
+      consumeLines();
+    }
+    pending += decoder.decode();
+    consumeLines();
+    if (pending.trim()) handleLine(pending);
+    signal.throwIfAborted();
+    if (!completed) throw new Error("search stream ended before completion");
+    finished = true;
+  } finally {
+    // Abort a broken stream so Garage does not keep scanning after a parse failure.
+    if (!finished) await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
 }
 
 // transfer is the shared browser-to-Garage request primitive for all file uploads.

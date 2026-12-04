@@ -26,7 +26,7 @@ import {
   copyObject,
   deleteObject,
   listObjects,
-  searchObjects,
+  streamSearchObjects,
   prepareOperation,
   signDirectOperation,
   type ObjectItem,
@@ -34,6 +34,7 @@ import {
 } from "../s3";
 import { formatBinaryBytes as formatBytes } from "../lib/format";
 import { startDeletion } from "../jobs";
+import { searchPageItems } from "../search-results";
 
 const emptyPage: ObjectPage = { items: [], folders: [], nextToken: "" };
 
@@ -142,6 +143,8 @@ export function BucketObjects({
   const [deletionError, setDeletionError] = useState("");
   const [loading, setLoading] = useState(false);
   const [scanned, setScanned] = useState(0);
+  const [searchBatches, setSearchBatches] = useState<ObjectItem[][]>([]);
+  const [searchMatches, setSearchMatches] = useState(0);
   const [searchCancelled, setSearchCancelled] = useState(false);
   const [searchPage, setSearchPage] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -160,13 +163,14 @@ export function BucketObjects({
   }
 
   const listPrefix = prefix;
-  const ordered = useMemo(() => {
-    const items = [...page.items].sort((a, b) => compareItems(a, b, sort));
+  const visibleItems = useMemo(() => {
+    const items = appliedQuery
+      ? searchPageItems(searchBatches, searchPage)
+      : [...page.items];
+    items.sort((a, b) => compareItems(a, b, sort));
     return descending ? items.reverse() : items;
-  }, [page.items, sort, descending]);
-  const visibleItems = appliedQuery
-    ? ordered.slice(searchPage * 100, (searchPage + 1) * 100)
-    : ordered;
+  }, [appliedQuery, searchBatches, searchPage, page.items, sort, descending]);
+  const resultCount = appliedQuery ? searchMatches : page.items.length;
 
   // load fetches the selected folder and page directly from S3.
   const load = useCallback(
@@ -203,30 +207,24 @@ export function BucketObjects({
       setSearchCancelled(false);
       setSearchPage(0);
       setPage(emptyPage);
+      setSearchBatches([]);
+      setSearchMatches(0);
       void (async () => {
-        let cursor = "";
-        const seen = new Set<string>();
         try {
-          do {
-            const batch = await searchObjects(
-              bucketId,
-              prefix,
-              appliedQuery,
-              cursor,
-              controller.signal,
-            );
-            if (controller.signal.aborted) return;
-            setPage((previous) => ({
-              items: [...previous.items, ...batch.items],
-              folders: [],
-              nextToken: "",
-            }));
-            setScanned((previous) => previous + batch.scanned);
-            cursor = batch.nextToken;
-            if (cursor && seen.has(cursor))
-              throw new Error("Garage returned a repeated search cursor");
-            if (cursor) seen.add(cursor);
-          } while (cursor);
+          await streamSearchObjects(
+            bucketId,
+            prefix,
+            appliedQuery,
+            controller.signal,
+            (batch) => {
+              if (controller.signal.aborted) return;
+              if (batch.items.length) {
+                setSearchBatches((previous) => [...previous, batch.items]);
+                setSearchMatches((previous) => previous + batch.items.length);
+              }
+              setScanned((previous) => previous + batch.scanned);
+            },
+          );
         } catch (cause) {
           if (!controller.signal.aborted) setError(errorMessage(cause));
         } finally {
@@ -257,6 +255,8 @@ export function BucketObjects({
     setSelected([]);
     setSelectedFolders([]);
     setPage(emptyPage);
+    setSearchBatches([]);
+    setSearchMatches(0);
   }
   /** refresh retrieves the current view's authoritative data before updating its state. */
   function refresh() {
@@ -362,7 +362,7 @@ export function BucketObjects({
     );
     if (target === null || target === source || !target.trim()) return;
     if (
-      page.items.some((item) => item.key === target) &&
+      visibleItems.some((item) => item.key === target) &&
       !(await confirm(`Overwrite “${target}”?`))
     )
       return;
@@ -515,7 +515,7 @@ export function BucketObjects({
                 {descending ? "Descending" : "Ascending"}
               </button>
               {canDelete &&
-                (page.items.length > 0 || page.folders.length > 0) && (
+                (visibleItems.length > 0 || page.folders.length > 0) && (
                   <>
                     <button
                       className="text-button"
@@ -589,13 +589,13 @@ export function BucketObjects({
                 <p className="explorer-message" role="status">
                   {searchCancelled ? "Search cancelled" : "Search complete"} ·{" "}
                   {scanned.toLocaleString()} objects scanned ·{" "}
-                  {page.items.length.toLocaleString()} matches
+                  {searchMatches.toLocaleString()} matches
                 </p>
               )}
               {!loading &&
                 !error &&
                 page.folders.length === 0 &&
-                page.items.length === 0 && (
+                resultCount === 0 && (
                   <Empty
                     text={
                       appliedQuery ? "No matches on this page" : "Nothing here"
@@ -691,7 +691,7 @@ export function BucketObjects({
                 </div>
               ))}
             </div>
-            {appliedQuery && page.items.length > 100 && (
+            {appliedQuery && searchMatches > 100 && (
               <div className="object-pagination">
                 <button
                   className="secondary"
@@ -706,7 +706,7 @@ export function BucketObjects({
                 <span>Page {searchPage + 1}</span>
                 <button
                   className="secondary"
-                  disabled={(searchPage + 1) * 100 >= page.items.length}
+                  disabled={(searchPage + 1) * 100 >= searchMatches}
                   onClick={() => {
                     setSearchPage((value) => value + 1);
                     setSelected([]);
