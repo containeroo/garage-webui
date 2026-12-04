@@ -5,6 +5,7 @@ import (
 
 	"github.com/containeroo/garage-webui/internal/http/endpoint"
 	"github.com/containeroo/garage-webui/internal/http/middleware"
+	"github.com/containeroo/garage-webui/internal/s3"
 	httpkitmiddleware "github.com/containeroo/httpkit/middleware"
 )
 
@@ -92,6 +93,18 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(http.MethodPost+" /api/objects/presign",
 		httpkitmiddleware.Chain(
 			endpoint.PresignObject(s.objects, s.logger),
+			policies.Authenticate,
+			policies.Mutation,
+		))
+	searchTransport := http.DefaultTransport.(*http.Transport).Clone()
+	searchTransport.ResponseHeaderTimeout = s.transferOptions.ResponseHeaderTimeout
+	searchClient := &http.Client{
+		Transport:     searchTransport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	mux.Handle(http.MethodPost+" /api/objects/search",
+		httpkitmiddleware.Chain(
+			endpoint.SearchObjects(s.objects, s3.NewListingReader(searchClient)),
 			policies.Authenticate,
 			policies.Mutation,
 		))

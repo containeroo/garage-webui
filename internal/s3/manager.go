@@ -132,7 +132,7 @@ func (m *Manager) PreviewURL(ctx context.Context, bucketID, alias, key string, n
 // ListPrefixURL lists a folder or key prefix in an authorized bucket.
 func (m *Manager) ListPrefixURL(
 	ctx context.Context,
-	bucketID, alias, prefix, continuation string,
+	bucketID, alias, prefix, continuation string, recursive bool,
 	now time.Time,
 ) (string, error) {
 	if bucketID == "" || !validBucket(alias) || !objectpath.ValidPrefix(prefix) || !objectpath.ValidContinuationToken(continuation) {
@@ -144,7 +144,7 @@ func (m *Manager) ListPrefixURL(
 		return "", err
 	}
 
-	return signer.ListPrefixURL(alias, prefix, continuation, now)
+	return signer.ListPrefixModeURL(alias, prefix, continuation, recursive, now)
 }
 
 // MultipartURL signs the next step of a multipart upload as it is needed.
@@ -189,7 +189,7 @@ func validMultipartUpload(action objectaction.Action, uploadID string, part int)
 	case objectaction.MultipartStart:
 		return uploadID == "" && part == 0
 	case objectaction.MultipartPart:
-		return validUploadID(uploadID) && part >= 1 && part <= 10000
+		return validUploadID(uploadID) && part >= 1 && part <= maxMultipartParts
 	case objectaction.MultipartComplete, objectaction.MultipartAbort:
 		return validUploadID(uploadID) && part == 0
 	default:
@@ -203,7 +203,7 @@ func (m *Manager) CopyURL(
 	bucketID, alias, source, target string,
 	now time.Time,
 ) (signedURL, copySource string, err error) {
-	if !validUploadTarget(bucketID, alias, source) || !objectpath.ValidObjectKey(target) || source == target {
+	if !validUploadTarget(bucketID, alias, source) || !validCopyDestination(source, target) {
 		return "", "", errors.New("invalid copy operation")
 	}
 
@@ -224,7 +224,7 @@ func (m *Manager) CopyMultipartURL(
 	start, end int64,
 	now time.Time,
 ) (signedURL string, requiredHeaders map[string]string, err error) {
-	if !validUploadTarget(bucketID, alias, source) || !objectpath.ValidObjectKey(target) || source == target {
+	if !validUploadTarget(bucketID, alias, source) || !validCopyDestination(source, target) {
 		return "", nil, errors.New("invalid multipart copy target")
 	}
 
@@ -260,7 +260,7 @@ func validMultipartCopy(action objectaction.Action, uploadID string, part int, s
 	case objectaction.MultipartCopyStart:
 		return uploadID == "" && part == 0 && start == 0 && end == 0
 	case objectaction.MultipartCopyPart:
-		return validUploadID(uploadID) && part >= 1 && part <= 10000 &&
+		return validUploadID(uploadID) && part >= 1 && part <= maxMultipartParts &&
 			start >= 0 && end >= start && end-start < MaxUploadSize
 	case objectaction.MultipartCopyComplete, objectaction.MultipartCopyAbort:
 		return validUploadID(uploadID) && part == 0 && start == 0 && end == 0
@@ -272,6 +272,11 @@ func validMultipartCopy(action objectaction.Action, uploadID string, part int, s
 // validUploadTarget checks an authenticated bucket selection and target path.
 func validUploadTarget(bucketID, alias, objectKey string) bool {
 	return bucketID != "" && validBucket(alias) && objectpath.ValidObjectKey(objectKey)
+}
+
+// validCopyDestination requires a valid destination distinct from the source.
+func validCopyDestination(source, target string) bool {
+	return objectpath.ValidObjectKey(target) && source != target
 }
 
 // writeSigner obtains a write key and constructs an S3 signer.

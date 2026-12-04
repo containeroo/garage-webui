@@ -51,6 +51,7 @@ export type OperationInput = {
   sourceKey?: string;
   /** Opaque S3 listing position from the preceding page. */
   continuationToken?: string;
+  recursive?: boolean;
   /** S3 identifier for the active multipart transfer. */
   uploadId?: string;
   /** One-based multipart part number. */
@@ -190,11 +191,12 @@ export async function listObjects(
   prefix: string,
   continuationToken: string,
   signal?: AbortSignal,
+  recursive = false,
 ): Promise<ObjectPage> {
   const signed = await prepareOperation(
     bucketId,
     ObjectAction.List,
-    { prefix, continuationToken },
+    { prefix, continuationToken, recursive },
     signal,
   );
   const response = await fetchS3(signed.url, {
@@ -204,6 +206,21 @@ export async function listObjects(
   if (!response.ok)
     throw new Error(`garage could not list objects (HTTP ${response.status})`);
   return parseListPage(await response.text());
+}
+
+/** Search one bounded batch of recursive object listings. */
+export function searchObjects(
+  bucketId: string,
+  prefix: string,
+  query: string,
+  continuationToken: string,
+  signal: AbortSignal,
+): Promise<{ items: ObjectItem[]; nextToken: string; scanned: number }> {
+  return request("api/objects/search", {
+    method: "POST",
+    body: JSON.stringify({ bucketId, prefix, query, continuationToken }),
+    signal,
+  });
 }
 
 // transfer is the shared browser-to-Garage request primitive for all file uploads.

@@ -27,7 +27,7 @@ func (b *bucketStub) ResolveBucket(_ context.Context, id string) (string, string
 	return id, "alias", b.err
 }
 
-func (s *signerStub) ListPrefixURL(context.Context, string, string, string, string, time.Time) (string, error) {
+func (s *signerStub) ListPrefixURL(context.Context, string, string, string, string, bool, time.Time) (string, error) {
 	s.called = objectaction.List
 	return "url", nil
 }

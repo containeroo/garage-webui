@@ -27,6 +27,8 @@ const (
 	URLLifetime = 5 * time.Minute
 	// MaxMultipartSize is Garage's S3 multipart object limit.
 	MaxMultipartSize int64 = 5 << 40
+	// maxMultipartParts is the highest permitted multipart part number.
+	maxMultipartParts = 10_000
 	// ObjectPageSize bounds one bucket listing request.
 	ObjectPageSize = 100
 )
@@ -110,7 +112,7 @@ func (s *Presigner) BeginMultipartURL(bucket, key string, now time.Time) (string
 
 // PartURL signs a single part; signing is repeated throughout a long upload.
 func (s *Presigner) PartURL(bucket, key, uploadID string, part int, now time.Time) (string, error) {
-	if !validUploadID(uploadID) || part < 1 || part > 10000 {
+	if !validUploadID(uploadID) || part < 1 || part > maxMultipartParts {
 		return "", errors.New("invalid multipart upload ID or part number")
 	}
 
@@ -158,7 +160,7 @@ func (s *Presigner) CopyPartURL(bucket, source, target, uploadID string, part in
 		return "", nil, errors.New("invalid multipart copy source or target")
 	}
 
-	if !validUploadID(uploadID) || part < 1 || part > 10000 || start < 0 || end < start || end-start >= 5<<30 {
+	if !validUploadID(uploadID) || part < 1 || part > maxMultipartParts || start < 0 || end < start || end-start >= 5<<30 {
 		return "", nil, errors.New("invalid multipart copy part")
 	}
 
@@ -187,6 +189,11 @@ func (s *Presigner) ListURL(bucket, continuation string, now time.Time) (string,
 
 // ListPrefixURL supports folder navigation and prefix searching with delimiters.
 func (s *Presigner) ListPrefixURL(bucket, prefix, continuation string, now time.Time) (string, error) {
+	return s.ListPrefixModeURL(bucket, prefix, continuation, false, now)
+}
+
+// ListPrefixModeURL optionally lists all objects below a prefix without grouping folders.
+func (s *Presigner) ListPrefixModeURL(bucket, prefix, continuation string, recursive bool, now time.Time) (string, error) {
 	if !validBucket(bucket) || !objectpath.ValidContinuationToken(continuation) || !objectpath.ValidPrefix(prefix) {
 		return "", errors.New("invalid bucket alias or continuation token")
 	}
@@ -195,7 +202,9 @@ func (s *Presigner) ListPrefixURL(bucket, prefix, continuation string, now time.
 		"list-type":     {"2"},
 		"max-keys":      {fmt.Sprintf("%d", ObjectPageSize)},
 		"encoding-type": {"url"},
-		"delimiter":     {"/"},
+	}
+	if !recursive {
+		query.Set("delimiter", "/")
 	}
 	if continuation != "" {
 		query.Set("continuation-token", continuation)

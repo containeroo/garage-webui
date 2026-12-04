@@ -432,9 +432,7 @@ test.describe.serial("Garage credentials and storage", () => {
     }
   });
 
-  test("navigates object listing pages and resets pagination when filtering", async ({
-    page,
-  }) => {
+  test("searches filenames recursively", async ({ page }) => {
     await page.context().addCookies(administratorCookies);
     await page.goto("./");
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
@@ -448,7 +446,10 @@ test.describe.serial("Garage credentials and storage", () => {
 
     // Seed real S3 objects through the same scoped upload authorization as the UI.
     async function createObject(index) {
-      const key = `pagination-${String(index).padStart(3, "0")}.txt`;
+      const key =
+        index === 0
+          ? "nested/PAGINATION-000.txt"
+          : `pagination-${String(index).padStart(3, "0")}.txt`;
       const signed = await page.request.post("api/uploads/presign", {
         headers,
         data: { bucketId, key, size: 1 },
@@ -472,29 +473,102 @@ test.describe.serial("Garage credentials and storage", () => {
     await page.getByRole("button", { name: "Buckets" }).click();
     await page.getByText(bucket).first().click();
     await page.getByRole("tab", { name: "Browse" }).click();
-    await page.getByLabel("Filter by object key prefix").fill("pagination-");
+    await page
+      .getByLabel("Search filenames recursively")
+      .fill("pagination-000");
     await page.getByRole("button", { name: "Find" }).click();
     const rows = page.locator(".explorer-row:not(.explorer-folder)");
-    await expect(rows).toHaveCount(100);
-    await expect(rows.filter({ hasText: "pagination-000.txt" })).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    await expect(
+      rows.filter({ hasText: "nested/PAGINATION-000.txt" }),
+    ).toBeVisible();
     await expect(rows.filter({ hasText: "pagination-100.txt" })).toHaveCount(0);
-    await expect(page.getByText("Page 1", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
-    await page.getByRole("button", { name: "Next" }).click();
-    await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
-    await expect(rows).toHaveCount(1);
-    await expect(rows.filter({ hasText: "pagination-100.txt" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
-    await page.getByRole("button", { name: "Previous" }).click();
-    await expect(page.getByText("Page 1", { exact: true })).toBeVisible();
-    await expect(rows).toHaveCount(100);
-    await page.getByRole("button", { name: "Next" }).click();
-    await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
-    await page.getByLabel("Filter by object key prefix").fill("pagination-000");
-    await page.getByRole("button", { name: "Find" }).click();
-    await expect(rows).toHaveCount(1);
-    await expect(rows.filter({ hasText: "pagination-000.txt" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Previous" })).toHaveCount(0);
+  });
+
+  test("benchmarks recursive search at increasing bucket sizes", async ({
+    page,
+  }) => {
+    test.skip(
+      !process.env.E2E_SEARCH_BENCHMARK,
+      "Set E2E_SEARCH_BENCHMARK=1 to run the large search benchmark",
+    );
+    test.setTimeout(12 * 60 * 60 * 1000);
+    await page.context().addCookies(administratorCookies);
+    await page.goto("./");
+    const listing = await page.request.get("api/garage/ListBuckets");
+    const buckets = await listing.json();
+    const bucketId = buckets.find((item) =>
+      item.globalAliases?.includes(bucket),
+    )?.id;
+    expect(bucketId).toBeTruthy();
+    const sizes = (process.env.E2E_SEARCH_SIZES || "10000,20000,50000,100000")
+      .split(",")
+      .map(Number);
+    let seeded = 0;
+    for (const size of sizes) {
+      expect(Number.isSafeInteger(size) && size > seeded).toBeTruthy();
+      while (seeded < size) {
+        const start = seeded;
+        seeded = Math.min(size, seeded + 20);
+        await Promise.all(
+          Array.from({ length: seeded - start }, async (_, offset) => {
+            const index = start + offset;
+            const key = `benchmark/${Math.floor(index / 100)}/report-${String(index).padStart(8, "0")}.txt`;
+            const signed = await page.request.post("api/uploads/presign", {
+              headers,
+              data: { bucketId, key, size: 1 },
+            });
+            expect(signed.ok()).toBeTruthy();
+            const uploadURL = (await signed.json()).url;
+            await signed.dispose();
+            const upload = await page.request.put(uploadURL, {
+              data: Buffer.from("x"),
+            });
+            expect(upload.ok()).toBeTruthy();
+            await upload.dispose();
+          }),
+        );
+        if (seeded % 5000 === 0)
+          console.log(`Seeded ${seeded} benchmark objects`);
+      }
+      let cursor = "",
+        scanned = 0,
+        matches = 0,
+        batches = 0,
+        firstResultMs;
+      const started = performance.now();
+      do {
+        const response = await page.request.post("api/objects/search", {
+          headers,
+          data: {
+            bucketId,
+            prefix: "benchmark/",
+            query: "report-00000000",
+            continuationToken: cursor,
+          },
+        });
+        expect(response.ok(), await response.text()).toBeTruthy();
+        const batch = await response.json();
+        await response.dispose();
+        if (batch.items.length && firstResultMs === undefined)
+          firstResultMs = performance.now() - started;
+        scanned += batch.scanned;
+        matches += batch.items.length;
+        cursor = batch.nextToken;
+        batches++;
+      } while (cursor);
+      expect(scanned).toBe(size);
+      expect(matches).toBe(1);
+      console.log(
+        JSON.stringify({
+          objects: size,
+          firstResultMs,
+          totalMs: performance.now() - started,
+          batches,
+        }),
+      );
+    }
   });
 });
 

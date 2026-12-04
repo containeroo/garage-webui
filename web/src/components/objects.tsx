@@ -26,6 +26,7 @@ import {
   copyObject,
   deleteObject,
   listObjects,
+  searchObjects,
   prepareOperation,
   signDirectOperation,
   type ObjectItem,
@@ -140,12 +141,16 @@ export function BucketObjects({
   const [deletionProgress, setDeletionProgress] = useState("");
   const [deletionError, setDeletionError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [scanned, setScanned] = useState(0);
+  const [searchCancelled, setSearchCancelled] = useState(false);
+  const [searchPage, setSearchPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [activeItem, setActiveItem] = useState<ObjectItem>();
   const [preview, setPreview] = useState<Preview>();
   const [version, setVersion] = useState(0);
   const previewRequest = useRef<AbortController | null>(null);
+  const searchRequest = useRef<AbortController | null>(null);
   useEffect(() => () => previewRequest.current?.abort(), []);
 
   // clearPreview cancels a preview belonging to a deselected object or folder.
@@ -154,11 +159,14 @@ export function BucketObjects({
     setPreview(undefined);
   }
 
-  const listPrefix = prefix + appliedQuery;
+  const listPrefix = prefix;
   const ordered = useMemo(() => {
     const items = [...page.items].sort((a, b) => compareItems(a, b, sort));
     return descending ? items.reverse() : items;
   }, [page.items, sort, descending]);
+  const visibleItems = appliedQuery
+    ? ordered.slice(searchPage * 100, (searchPage + 1) * 100)
+    : ordered;
 
   // load fetches the selected folder and page directly from S3.
   const load = useCallback(
@@ -185,9 +193,49 @@ export function BucketObjects({
 
   useEffect(() => {
     const controller = new AbortController();
-    void load(token, controller.signal);
+    if (!appliedQuery) {
+      void load(token, controller.signal);
+    } else {
+      searchRequest.current = controller;
+      setLoading(true);
+      setError("");
+      setScanned(0);
+      setSearchCancelled(false);
+      setSearchPage(0);
+      setPage(emptyPage);
+      void (async () => {
+        let cursor = "";
+        const seen = new Set<string>();
+        try {
+          do {
+            const batch = await searchObjects(
+              bucketId,
+              prefix,
+              appliedQuery,
+              cursor,
+              controller.signal,
+            );
+            if (controller.signal.aborted) return;
+            setPage((previous) => ({
+              items: [...previous.items, ...batch.items],
+              folders: [],
+              nextToken: "",
+            }));
+            setScanned((previous) => previous + batch.scanned);
+            cursor = batch.nextToken;
+            if (cursor && seen.has(cursor))
+              throw new Error("Garage returned a repeated search cursor");
+            if (cursor) seen.add(cursor);
+          } while (cursor);
+        } catch (cause) {
+          if (!controller.signal.aborted) setError(errorMessage(cause));
+        } finally {
+          if (!controller.signal.aborted) setLoading(false);
+        }
+      })();
+    }
     return () => controller.abort();
-  }, [load, token, refreshVersion, version]);
+  }, [load, token, refreshVersion, version, appliedQuery, bucketId, prefix]);
 
   /** navigate changes folders and clears the previous page's selection and preview. */
   function navigate(folder: string) {
@@ -216,7 +264,9 @@ export function BucketObjects({
   }
   /** displayedName removes the current folder prefix from an object's visible name. */
   function displayedName(key: string) {
-    return key.startsWith(prefix) ? key.slice(prefix.length) : key;
+    return !appliedQuery && key.startsWith(prefix)
+      ? key.slice(prefix.length)
+      : key;
   }
 
   /** download obtains an authorized URL and starts the browser download. */
@@ -354,7 +404,7 @@ export function BucketObjects({
 
   const selectionCount = selected.length + selectedFolders.length;
   const allPageSelected =
-    selected.length === page.items.length &&
+    selected.length === visibleItems.length &&
     selectedFolders.length === page.folders.length;
 
   const segments = prefix.split("/").filter(Boolean);
@@ -403,6 +453,7 @@ export function BucketObjects({
                 className="explorer-search"
                 onSubmit={(event) => {
                   event.preventDefault();
+                  if (loading && appliedQuery === query.trim()) return;
                   setAppliedQuery(query.trim());
                   resetPage();
                   setActiveItem(undefined);
@@ -412,12 +463,16 @@ export function BucketObjects({
               >
                 <Search size={16} />
                 <input
-                  aria-label="Filter by object key prefix"
-                  placeholder="Filter by name prefix"
+                  aria-label="Search filenames recursively"
+                  placeholder="Search filenames in this folder"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
-                <button type="submit" className="text-button">
+                <button
+                  type="submit"
+                  className="text-button"
+                  disabled={loading && appliedQuery === query.trim()}
+                >
                   Find
                 </button>
               </form>
@@ -469,7 +524,7 @@ export function BucketObjects({
                         setSelected(
                           allPageSelected
                             ? []
-                            : page.items.map((item) => item.key),
+                            : visibleItems.map((item) => item.key),
                         );
                         setSelectedFolders(
                           allPageSelected ? [] : [...page.folders],
@@ -511,8 +566,30 @@ export function BucketObjects({
                 <span />
               </div>
               {loading && (
-                <p className="object-loading explorer-message">
-                  <LoaderCircle className="spin" size={16} /> Loading objects…
+                <p className="object-loading explorer-message" role="status">
+                  <LoaderCircle className="spin" size={16} />{" "}
+                  {appliedQuery
+                    ? `Searching… ${scanned.toLocaleString()} objects scanned`
+                    : "Loading objects…"}
+                  {appliedQuery && (
+                    <button
+                      className="text-button"
+                      onClick={() => {
+                        searchRequest.current?.abort();
+                        setLoading(false);
+                        setSearchCancelled(true);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </p>
+              )}
+              {appliedQuery && !loading && !error && (
+                <p className="explorer-message" role="status">
+                  {searchCancelled ? "Search cancelled" : "Search complete"} ·{" "}
+                  {scanned.toLocaleString()} objects scanned ·{" "}
+                  {page.items.length.toLocaleString()} matches
                 </p>
               )}
               {!loading &&
@@ -520,8 +597,14 @@ export function BucketObjects({
                 page.folders.length === 0 &&
                 page.items.length === 0 && (
                   <Empty
-                    text="Nothing here"
-                    detail="Upload files or change the prefix filter."
+                    text={
+                      appliedQuery ? "No matches on this page" : "Nothing here"
+                    }
+                    detail={
+                      appliedQuery
+                        ? "Try another search or folder."
+                        : "Upload files to this folder."
+                    }
                   />
                 )}
               {page.folders.map((folder) => (
@@ -552,7 +635,7 @@ export function BucketObjects({
                   </span>
                 </div>
               ))}
-              {ordered.map((item) => (
+              {visibleItems.map((item) => (
                 <div
                   className={`explorer-row ${activeItem?.key === item.key ? "active" : ""}`}
                   key={item.key}
@@ -608,6 +691,31 @@ export function BucketObjects({
                 </div>
               ))}
             </div>
+            {appliedQuery && page.items.length > 100 && (
+              <div className="object-pagination">
+                <button
+                  className="secondary"
+                  disabled={searchPage === 0}
+                  onClick={() => {
+                    setSearchPage((value) => value - 1);
+                    setSelected([]);
+                  }}
+                >
+                  Previous
+                </button>
+                <span>Page {searchPage + 1}</span>
+                <button
+                  className="secondary"
+                  disabled={(searchPage + 1) * 100 >= page.items.length}
+                  onClick={() => {
+                    setSearchPage((value) => value + 1);
+                    setSelected([]);
+                  }}
+                >
+                  Next
+                </button>
+              </div>
+            )}
             {(history.length > 0 || page.nextToken) && (
               <div className="object-pagination">
                 <button

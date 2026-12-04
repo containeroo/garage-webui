@@ -33,6 +33,80 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test("recursive search matches filenames across listing pages", async () => {
+  vi.spyOn(s3, "listObjects").mockResolvedValue({
+    folders: [],
+    items: [],
+    nextToken: "",
+  });
+  const search = vi
+    .spyOn(s3, "searchObjects")
+    .mockImplementation(async (_bucket, _prefix, _query, token) => {
+      if (!token) return { items: [], nextToken: "next", scanned: 100 };
+      return {
+        items: [{ key: "deep/REPORT.txt", size: 2, modified: "" }],
+        nextToken: "",
+        scanned: 1,
+      };
+    });
+  const user = userEvent.setup();
+  renderObjects(false);
+  await user.type(
+    screen.getByLabelText("Search filenames recursively"),
+    "report",
+  );
+  await user.click(screen.getByRole("button", { name: "Find" }));
+  expect(
+    await screen.findByRole("button", { name: "deep/REPORT.txt" }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Report/folder.txt" }),
+  ).toBeNull();
+  expect(search).toHaveBeenCalledWith(
+    "bucket",
+    "",
+    "report",
+    "next",
+    expect.any(AbortSignal),
+  );
+  expect(await screen.findByText(/101 objects scanned/)).toBeTruthy();
+});
+
+test("cancelling a search aborts the request and ignores late results", async () => {
+  vi.spyOn(s3, "listObjects").mockResolvedValue({
+    folders: [],
+    items: [],
+    nextToken: "",
+  });
+  let finish!: (value: {
+    items: s3.ObjectItem[];
+    nextToken: string;
+    scanned: number;
+  }) => void;
+  const search = vi.spyOn(s3, "searchObjects").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const user = userEvent.setup();
+  renderObjects(false);
+  await user.type(
+    screen.getByLabelText("Search filenames recursively"),
+    "report",
+  );
+  await user.click(screen.getByRole("button", { name: "Find" }));
+  await user.click(await screen.findByRole("button", { name: "Cancel" }));
+  expect(search.mock.calls[0][4].aborted).toBe(true);
+  finish({
+    items: [{ key: "late.txt", size: 1, modified: "" }],
+    nextToken: "",
+    scanned: 1,
+  });
+  expect(await screen.findByText(/Search cancelled/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "late.txt" })).toBeNull();
+});
+
 test("folder delete queues backend job without deleting in the browser", async () => {
   const list = vi
     .spyOn(s3, "listObjects")

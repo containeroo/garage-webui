@@ -12,6 +12,9 @@ func validObjectRequest(input Request) bool {
 	if !validBucketRequestID(input.BucketID) {
 		return false
 	}
+	if input.Recursive && input.Action != objectaction.List {
+		return false
+	}
 
 	switch input.Action {
 	case objectaction.List:
@@ -110,7 +113,7 @@ func validMultipartID(id string) bool {
 }
 
 // validPartNumber respects S3's 10,000-part limit.
-func validPartNumber(number int) bool { return number >= 1 && number <= 10000 }
+func validPartNumber(number int) bool { return number >= 1 && number <= 10_000 }
 
 // validMultipartCopyPart bounds the byte range and its signing parameters.
 func validMultipartCopyPart(input Request) bool {

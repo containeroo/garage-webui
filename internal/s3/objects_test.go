@@ -31,6 +31,15 @@ func TestObjectOperations(t *testing.T) {
 	assert.Equal(t, "100", list.Query().Get("max-keys"))
 	assert.Equal(t, "opaque/+token=", list.Query().Get("continuation-token"))
 	assert.NotEmpty(t, list.Query().Get("X-Amz-Signature"))
+	assert.Equal(t, "/", list.Query().Get("delimiter"))
+
+	recursive, err := manager.ListPrefixURL(context.Background(), "bucket-a", "alias-a", "folder/", "next", true, now)
+	require.NoError(t, err)
+	recursiveURL, err := url.Parse(recursive)
+	require.NoError(t, err)
+	assert.False(t, recursiveURL.Query().Has("delimiter"))
+	assert.Equal(t, "folder/", recursiveURL.Query().Get("prefix"))
+	assert.Equal(t, "next", recursiveURL.Query().Get("continuation-token"))
 
 	download, err := manager.DownloadURL(context.Background(), "bucket-a", "alias-a", "folder/report 2026+📊.pdf", now)
 	require.NoError(t, err)

@@ -26,6 +26,8 @@ type objectRequest struct {
 	Continuation string `json:"continuationToken"`
 	// Prefix filters listed objects by key prefix.
 	Prefix string `json:"prefix"`
+	// Recursive lists objects in nested prefixes.
+	Recursive bool `json:"recursive"`
 	// SourceKey identifies the source object for a copy.
 	SourceKey string `json:"sourceKey"`
 	// UploadID identifies the active multipart upload.
