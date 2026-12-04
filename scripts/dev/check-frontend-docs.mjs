@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parsers } from "../web/node_modules/prettier/plugins/typescript.mjs";
+import { parsers } from "../../web/node_modules/prettier/plugins/typescript.mjs";
 
-const root = fileURLToPath(new URL("../web/src/", import.meta.url));
+const root = fileURLToPath(new URL("../../web/src/", import.meta.url));
 const missing = [];
 const counts = { functions: 0, types: 0, fields: 0 };
 

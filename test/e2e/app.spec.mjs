@@ -1,7 +1,11 @@
-import { test, expect } from "@playwright/test";
+import { createRequire } from "node:module";
 import { mkdtemp, open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+const require = createRequire(
+  new URL("../../web/package.json", import.meta.url),
+);
+const { test, expect } = require("@playwright/test");
 const origin = new URL(process.env.E2E_BASE_URL).origin;
 const headers = { Origin: origin, "Content-Type": "application/json" };
 const bucket = `e2e-${Date.now()}`;
@@ -490,8 +494,8 @@ test.describe.serial("Garage credentials and storage", () => {
     page,
   }) => {
     test.skip(
-      !process.env.E2E_SEARCH_BENCHMARK,
-      "Set E2E_SEARCH_BENCHMARK=1 to run the large search benchmark",
+      !process.env.E2E_SEARCH_BENCHMARK && !process.env.E2E_SEARCH_MILLION,
+      "Set E2E_SEARCH_BENCHMARK=1 or E2E_SEARCH_MILLION=1 to run the large search test",
     );
     test.setTimeout(12 * 60 * 60 * 1000);
     await page.context().addCookies(administratorCookies);
@@ -502,7 +506,10 @@ test.describe.serial("Garage credentials and storage", () => {
       item.globalAliases?.includes(bucket),
     )?.id;
     expect(bucketId).toBeTruthy();
-    const sizes = (process.env.E2E_SEARCH_SIZES || "10000,20000,50000,100000")
+    const sizes = (
+      process.env.E2E_SEARCH_SIZES ||
+      (process.env.E2E_SEARCH_MILLION ? "1000000" : "10000,20000,50000,100000")
+    )
       .split(",")
       .map(Number);
     let seeded = 0;
@@ -566,6 +573,36 @@ test.describe.serial("Garage credentials and storage", () => {
           firstResultMs,
           totalMs: performance.now() - started,
           batches,
+        }),
+      );
+    }
+
+    if (process.env.E2E_SEARCH_MILLION) {
+      await page.getByRole("button", { name: "Buckets", exact: true }).click();
+      await page.getByText(bucket).first().click();
+      await page.getByRole("tab", { name: "Browse" }).click();
+      await page.getByRole("button", { name: "benchmark/" }).click();
+      const filename = `report-${String(seeded - 1).padStart(8, "0")}.txt`;
+      await page
+        .getByLabel("Search filenames recursively")
+        .fill(filename.toUpperCase());
+      const started = performance.now();
+      await page.getByRole("button", { name: "Find" }).click();
+      await expect(
+        page.getByRole("status").filter({ hasText: "Search complete" }),
+      ).toContainText(
+        `${seeded.toLocaleString("en-US")} objects scanned · 1 matches`,
+        { timeout: 60 * 60 * 1000 },
+      );
+      await expect(
+        page.getByRole("button", {
+          name: `benchmark/${Math.floor((seeded - 1) / 100)}/${filename}`,
+        }),
+      ).toBeVisible();
+      console.log(
+        JSON.stringify({
+          objects: seeded,
+          uiSearchMs: performance.now() - started,
         }),
       );
     }

@@ -1,6 +1,12 @@
 .DEFAULT_GOAL := help
 
 COMPOSE := docker compose -p garage-webui-dev -f dev/compose/compose.yaml
+E2E_PROJECT ?= garage-webui-manual-e2e
+E2E_WEBUI_PORT ?= 18080
+E2E_S3_PORT ?= 13900
+E2E_OBJECT_COUNT ?= 1000
+E2E_MANUAL_COMPOSE := docker compose -p $(E2E_PROJECT) -f test/e2e/compose.manual.yaml
+export E2E_WEBUI_PORT E2E_S3_PORT E2E_OBJECT_COUNT
 ROUTE_PREFIX ?=
 
 # renovate: datasource=github-releases depName=kumbuka-me/cli
@@ -41,7 +47,7 @@ $(FAVICON_GENERATE): | $(DEV_TOOLS_BIN)
 
 .PHONY: site site-serve screenshots kumbuka dev-tools
 screenshots: ## Capture documentation screenshots using a disposable local stack.
-	sh dev/capture-screenshots.sh
+	sh scripts/dev/capture-screenshots.sh
 
 site: kumbuka ## Build the documentation site.
 	$(KUMBUKA_CLI) build --config "$(SITE_CONFIG)"
@@ -98,10 +104,28 @@ test: frontend ## Run frontend and Go tests and static analysis.
 	go vet ./...
 
 test-e2e: ## Build, run all E2E tests in an isolated stack, then clean it up.
-	sh dev/run-e2e.sh
+	sh test/e2e/run.sh
 
 test-e2e-existing: ## Run browser tests against a separately managed isolated application (set E2E_BASE_URL).
 	cd web && npm run test:e2e
+
+.PHONY: e2e-up e2e-seed e2e-down e2e-logs e2e-reset
+e2e-up: ## Start the manual E2E stack and seed a new test bucket.
+	$(E2E_MANUAL_COMPOSE) up -d --build --wait
+	$(MAKE) e2e-seed
+	@printf 'Web UI: http://localhost:%s\nAdmin token: local-garage-admin-token\nStop: make e2e-down\n' '$(E2E_WEBUI_PORT)'
+
+e2e-seed: ## Seed a new manual-test bucket (E2E_OBJECT_COUNT defaults to 1000).
+	node test/e2e/seed.mjs
+
+e2e-down: ## Stop the manual E2E stack, preserving its data.
+	$(E2E_MANUAL_COMPOSE) down --remove-orphans
+
+e2e-logs: ## Follow the manual E2E stack logs.
+	$(E2E_MANUAL_COMPOSE) logs --follow --tail=100
+
+e2e-reset: ## Stop the manual E2E stack and delete its dedicated volumes.
+	$(E2E_MANUAL_COMPOSE) down --volumes --remove-orphans
 
 fmt: fmt-go fmt-web fmt-md ## Format Go, frontend, and Markdown files.
 

@@ -7,7 +7,7 @@ if (!process.env.E2E_BASE_URL) {
 }
 
 export default defineConfig({
-  testDir: "./e2e",
+  testDir: "../test/e2e",
   timeout: 120_000,
   expect: { timeout: 10_000 },
   workers: 1,

@@ -1,5 +1,8 @@
-import { chromium, expect } from "@playwright/test";
+import { createRequire } from "node:module";
 import { join } from "node:path";
+
+const require = createRequire(new URL("../../web/package.json", import.meta.url));
+const { chromium, expect } = require("@playwright/test");
 
 const browser = await chromium.launch({
   headless: true,

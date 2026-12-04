@@ -1,0 +1,61 @@
+# Dedicated local manual-test stack. Credentials are for development only.
+services:
+  garage:
+    image: dxflrs/garage:v2.6.0
+    command: ["/garage", "server", "--single-node"]
+    environment:
+      GARAGE_ADMIN_TOKEN: local-garage-admin-token
+      GARAGE_RPC_SECRET: "0000000000000000000000000000000000000000000000000000000000000000"
+    ports:
+      - "127.0.0.1:${E2E_S3_PORT:-13900}:3900"
+    volumes:
+      - ../../dev/compose/garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+
+  garage-ready:
+    image: curlimages/curl:8.23.0
+    depends_on:
+      garage:
+        condition: service_started
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        for attempt in $$(seq 1 60); do
+          if curl --fail --silent --output /dev/null -H 'Authorization: Bearer local-garage-admin-token' http://garage:3903/v2/GetClusterHealth; then exit 0; fi;
+          sleep 1;
+        done;
+        echo 'Garage did not become ready' >&2; exit 1
+
+  webui-data-init:
+    image: busybox:1.37
+    command: ["chown", "65532:0", "/data"]
+    volumes:
+      - webui-data:/data
+
+  webui:
+    build:
+      context: ../..
+    depends_on:
+      garage-ready:
+        condition: service_completed_successfully
+      webui-data-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${E2E_WEBUI_PORT:-18080}:8080"
+    environment:
+      GARAGE_WEBUI__DATABASE_URL: sqlite:///data/garage-webui.db
+      GARAGE_WEBUI__GARAGE_URL: http://garage:3903
+      GARAGE_WEBUI__SESSION_SECRET: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      GARAGE_WEBUI__PUBLIC_URL: http://localhost:${E2E_WEBUI_PORT:-18080}
+      GARAGE_WEBUI__S3_URL: http://garage:3900
+      GARAGE_WEBUI__S3_PUBLIC_URL: http://localhost:${E2E_S3_PORT:-13900}
+      GARAGE_WEBUI__S3_REGION: garage
+    command: ["--listen-address", "0.0.0.0:8080", "--management-listen-address", "0.0.0.0:8081"]
+    volumes:
+      - webui-data:/data
+
+volumes:
+  garage-meta:
+  garage-data:
+  webui-data:

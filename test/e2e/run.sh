@@ -1,12 +1,15 @@
 #!/bin/sh
 set -eu
-root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 temp_dir=$(mktemp -d "${TMPDIR:-/tmp}/garage-webui-e2e.XXXXXXXX")
 project="garage-webui-e2e-$(basename "$temp_dir" | tr '[:upper:].' '[:lower:]-')"
 app_pid=''
 database=${E2E_DATABASE:-postgres}
-case "$database" in postgres|sqlite) ;; *) printf 'Unknown E2E_DATABASE: %s\n' "$database" >&2; exit 1 ;; esac
-compose() { docker compose --project-name "$project" --file "$root/dev/compose/compose.e2e.yaml" "$@"; }
+case "$database" in postgres | sqlite) ;; *)
+  printf 'Unknown E2E_DATABASE: %s\n' "$database" >&2; exit 1
+  ;;
+esac
+compose() { docker compose --project-name "$project" --file "$root/test/e2e/compose.yaml" "$@"; }
 cleanup() {
   status=$?
   trap - EXIT HUP INT TERM
@@ -72,9 +75,9 @@ allocate_ports
 start_app
 if [ "${CAPTURE_SCREENSHOTS:-false}" = true ]; then
   mkdir -p "$temp_dir/screenshots"
-  SCREENSHOT_URL="$E2E_BASE_URL" SCREENSHOT_DIR="$temp_dir/screenshots" node web/capture-screenshots.mjs
-  mkdir -p docs/content/assets/screenshots
-  cp "$temp_dir/screenshots/"*.png docs/content/assets/screenshots/
+  SCREENSHOT_URL="$E2E_BASE_URL" SCREENSHOT_DIR="$temp_dir/screenshots" node scripts/dev/capture-screenshots.mjs
+  mkdir -p docs/assets/screenshots
+  cp "$temp_dir/screenshots/"*.png docs/assets/screenshots/
 else
   (cd web && npm run test:e2e)
 fi
