@@ -14,12 +14,13 @@ import * as s3 from "./s3";
 import * as jobs from "./jobs";
 
 /** renderObjects mounts the authenticated object browser with confirmation dialogs. */
-function renderObjects(canDelete = true) {
+function renderObjects(canDelete = true, onOpenOperations?: () => void) {
   return render(
     <QuestionProvider>
       <BucketObjects
         bucketId="bucket"
         canDelete={canDelete}
+        onOpenOperations={onOpenOperations}
         enabled
         refreshVersion={0}
       />
@@ -323,7 +324,8 @@ test("folder delete queues backend job without deleting in the browser", async (
     updatedAt: "",
   });
   const user = userEvent.setup();
-  renderObjects();
+  const onOpenOperations = vi.fn();
+  renderObjects(true, onOpenOperations);
   await user.click(
     await screen.findByRole("checkbox", { name: "Select folder backups/" }),
   );
@@ -336,7 +338,10 @@ test("folder delete queues backend job without deleting in the browser", async (
   await waitFor(() =>
     expect(create).toHaveBeenCalledWith("bucket", [], ["backups/"]),
   );
-  expect(await screen.findByText(/Deletion queued/)).toBeTruthy();
+  const message = await screen.findByText("Deletion queued.");
+  expect(message.closest(".explorer-deletion-notice")).not.toBeNull();
+  await user.click(screen.getByRole("button", { name: "View operations" }));
+  expect(onOpenOperations).toHaveBeenCalledOnce();
   expect(list).toHaveBeenCalled();
 });
 

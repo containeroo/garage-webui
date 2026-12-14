@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/containeroo/garage-webui/internal/application/buckets"
 	"github.com/containeroo/garage-webui/internal/application/objects"
 	"github.com/containeroo/garage-webui/internal/credential"
 	"github.com/containeroo/garage-webui/internal/garage/admin"
@@ -66,6 +67,11 @@ func GarageRequest(authentication *auth.Service, objectServices ObjectServices, 
 			if err != nil {
 				if errors.Is(err, objects.ErrForbidden) {
 					httpresponse.Problem(w, http.StatusForbidden, "insufficient Garage token scope")
+					return
+				}
+
+				if errors.Is(err, buckets.ErrBucketNotEmpty) {
+					httpresponse.Problem(w, http.StatusConflict, "bucket contains objects or incomplete uploads. Delete the contents and wait for background operations to finish before trying again")
 					return
 				}
 

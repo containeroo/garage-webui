@@ -119,6 +119,7 @@ export function BucketObjects({
   refreshVersion,
   bucketUsage,
   onFolderChange,
+  onOpenOperations,
   onUpload,
   directTransfersEnabled = false,
 }: {
@@ -134,6 +135,8 @@ export function BucketObjects({
   bucketUsage?: BucketUsage;
   /** Reports the newly selected folder prefix to the owner. */
   onFolderChange?: (prefix: string) => void;
+  /** Opens the persisted background-deletion status screen. */
+  onOpenOperations?: () => void;
   /** Opens the file-upload dialog for the selected folder. */
   onUpload?: () => void;
   /** Exposes optional signed downloads when a public S3 endpoint exists. */
@@ -163,12 +166,8 @@ export function BucketObjects({
   const [activeItem, setActiveItem] = useState<ObjectItem>();
   const [activeFolder, setActiveFolder] = useState("");
   const [folderStatistics, setFolderStatistics] = useState<FolderStatistics>();
-  const [calculatedFolders, setCalculatedFolders] = useState<
-    Record<string, FolderStatistics>
-  >({});
-  const [folderStatisticsState, setFolderStatisticsState] = useState<
-    "idle" | "running" | "complete" | "cancelled" | "failed"
-  >("idle");
+  const [calculatedFolders, setCalculatedFolders] = useState<Record<string, FolderStatistics>>({});
+  const [folderStatisticsState, setFolderStatisticsState] = useState<"idle" | "running" | "complete" | "cancelled" | "failed">("idle");
   const [folderStatisticsError, setFolderStatisticsError] = useState("");
   const [preview, setPreview] = useState<Preview>();
   const [version, setVersion] = useState(0);
@@ -218,24 +217,16 @@ export function BucketObjects({
     const folder = activeFolder;
     let latest: FolderStatistics | undefined;
     try {
-      await streamFolderStatistics(
-        bucketId,
-        folder,
-        controller.signal,
-        (totals) => {
-          if (!controller.signal.aborted) {
-            latest = totals;
-            setFolderStatistics(totals);
-          }
-        },
-      );
+      await streamFolderStatistics(bucketId, folder, controller.signal, (totals) => {
+        if (!controller.signal.aborted) {
+          latest = totals;
+          setFolderStatistics(totals);
+        }
+      });
       if (!controller.signal.aborted) {
         if (latest) {
           const complete = latest;
-          setCalculatedFolders((current) => ({
-            ...current,
-            [folder]: complete,
-          }));
+          setCalculatedFolders((current) => ({ ...current, [folder]: complete }));
         }
         setFolderStatisticsState("complete");
       }
@@ -453,9 +444,7 @@ export function BucketObjects({
     setDeletionError("");
     try {
       await startDeletion(bucketId, keys, folders);
-      setDeletionProgress(
-        "Deletion queued. Progress is available under Background operations, even after reopening the browser.",
-      );
+      setDeletionProgress("Deletion queued.");
       setActiveItem(undefined);
       clearPreview();
       resetPage();
@@ -623,18 +612,13 @@ export function BucketObjects({
               )}
             </div>
             {!prefix && bucketUsage && (
-              <div
-                className="explorer-root-usage"
-                aria-label="Bucket statistics"
-              >
+              <div className="explorer-root-usage" aria-label="Bucket statistics">
                 <HardDrive size={14} aria-hidden="true" />
                 {bucketUsage.status === "ready" ? (
                   <span>
-                    Bucket total ·{" "}
-                    <strong>{formatBytes(bucketUsage.bytes)}</strong>
+                    Bucket total · <strong>{formatBytes(bucketUsage.bytes)}</strong>
                     <span aria-hidden="true"> · </span>
-                    <strong>{bucketUsage.objects.toLocaleString()}</strong>{" "}
-                    objects
+                    <strong>{bucketUsage.objects.toLocaleString()}</strong> objects
                   </span>
                 ) : bucketUsage.status === "loading" ? (
                   <span>Loading bucket statistics…</span>
@@ -750,9 +734,21 @@ export function BucketObjects({
               </div>
             )}
             {deletionProgress && (
-              <p className="explorer-message" role="status">
-                {deletionProgress}
-              </p>
+              <div className="explorer-deletion-notice" role="status">
+                <CircleCheck size={14} aria-hidden="true" />
+                <span>{deletionProgress}</span>
+                {onOpenOperations ? (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={onOpenOperations}
+                  >
+                    View operations
+                  </button>
+                ) : (
+                  <span>Check Operations for progress.</span>
+                )}
+              </div>
             )}
             {(error || deletionError) && (
               <p className="object-error explorer-message" role="alert">
@@ -794,10 +790,7 @@ export function BucketObjects({
                   />
                 )}
               {page.folders.map((folder) => (
-                <div
-                  key={folder}
-                  className={`explorer-row explorer-folder ${activeFolder === folder ? "active" : ""}`}
-                >
+                <div key={folder} className={`explorer-row explorer-folder ${activeFolder === folder ? "active" : ""}`}>
                   <span>
                     {canDelete && (
                       <input
@@ -817,18 +810,8 @@ export function BucketObjects({
                     <Folder size={17} />
                     <strong>{folder.slice(prefix.length)}</strong>
                   </button>
-                  <span>
-                    {calculatedFolders[folder]
-                      ? formatBytes(calculatedFolders[folder].bytes)
-                      : "—"}
-                  </span>
-                  <span>
-                    {calculatedFolders[folder]?.lastModified
-                      ? new Date(
-                          calculatedFolders[folder].lastModified,
-                        ).toLocaleString()
-                      : "—"}
-                  </span>
+                  <span>{calculatedFolders[folder] ? formatBytes(calculatedFolders[folder].bytes) : "—"}</span>
+                  <span>{calculatedFolders[folder]?.lastModified ? new Date(calculatedFolders[folder].lastModified).toLocaleString() : "—"}</span>
                   <span className="explorer-row-actions">
                     <button
                       type="button"
@@ -963,8 +946,7 @@ export function BucketObjects({
           <aside className="explorer-details" aria-label="Object details">
             <div className="explorer-details-head">
               <strong>
-                {activeFolder ||
-                  (activeItem ? displayedName(activeItem.key) : "Details")}
+                {activeFolder || (activeItem ? displayedName(activeItem.key) : "Details")}
               </strong>
               {(activeItem || activeFolder) && (
                 <button
@@ -986,83 +968,44 @@ export function BucketObjects({
                   <Folder size={48} strokeWidth={1.3} />
                 </div>
                 <dl className="explorer-metadata">
-                  <div>
-                    <dt>Path</dt>
-                    <dd>{activeFolder}</dd>
-                  </div>
+                  <div><dt>Path</dt><dd>{activeFolder}</dd></div>
                   <div>
                     <dt>Total size</dt>
-                    <dd>
-                      {folderStatistics
-                        ? `${formatBytes(folderStatistics.bytes)} (${folderStatistics.bytes.toLocaleString()} bytes)`
-                        : "—"}
-                    </dd>
+                    <dd>{folderStatistics ? `${formatBytes(folderStatistics.bytes)} (${folderStatistics.bytes.toLocaleString()} bytes)` : "—"}</dd>
                   </div>
                   <div>
                     <dt>Objects</dt>
-                    <dd>
-                      {folderStatistics
-                        ? folderStatistics.objects.toLocaleString()
-                        : "—"}
-                    </dd>
+                    <dd>{folderStatistics ? folderStatistics.objects.toLocaleString() : "—"}</dd>
                   </div>
                   <div>
                     <dt>Last modified object</dt>
-                    <dd>
-                      {folderStatistics?.lastModified
-                        ? new Date(
-                            folderStatistics.lastModified,
-                          ).toLocaleString()
-                        : "—"}
-                    </dd>
+                    <dd>{folderStatistics?.lastModified ? new Date(folderStatistics.lastModified).toLocaleString() : "—"}</dd>
                   </div>
                 </dl>
                 {folderStatisticsState === "running" && (
                   <p className="explorer-folder-scan-note" role="status">
-                    <LoaderCircle size={14} className="spin" /> Scanning…{" "}
-                    {folderStatistics?.objects.toLocaleString() || "0"} objects
+                    <LoaderCircle size={14} className="spin" /> Scanning… {folderStatistics?.objects.toLocaleString() || "0"} objects
                   </p>
                 )}
                 {folderStatisticsState === "cancelled" && (
-                  <p className="explorer-folder-scan-note">
-                    Scan cancelled · totals are incomplete.
-                  </p>
+                  <p className="explorer-folder-scan-note">Scan cancelled · totals are incomplete.</p>
                 )}
                 {folderStatisticsState === "failed" && (
-                  <p
-                    className="object-error explorer-folder-scan-note"
-                    role="alert"
-                  >
-                    {folderStatisticsError}
-                  </p>
+                  <p className="object-error explorer-folder-scan-note" role="alert">{folderStatisticsError}</p>
                 )}
-                <div className="explorer-detail-actions explorer-statistics-actions">
+                <div className="explorer-detail-actions">
                   {folderStatisticsState === "running" ? (
-                    <button
-                      className="secondary"
-                      onClick={() => {
-                        folderStatisticsRequest.current?.abort();
-                        setFolderStatisticsState("cancelled");
-                      }}
-                    >
-                      Cancel calculation
-                    </button>
+                    <button className="secondary" onClick={() => {
+                      folderStatisticsRequest.current?.abort();
+                      setFolderStatisticsState("cancelled");
+                    }}>Cancel calculation</button>
                   ) : (
-                    <button
-                      className="secondary"
-                      onClick={() => void calculateFolderStatistics()}
-                    >
-                      <RefreshCw size={15} />{" "}
-                      {folderStatisticsState === "complete"
-                        ? "Recalculate"
-                        : "Calculate statistics"}
+                    <button className="secondary" onClick={() => void calculateFolderStatistics()}>
+                      <RefreshCw size={15} /> {folderStatisticsState === "complete" ? "Recalculate" : "Calculate statistics"}
                     </button>
                   )}
                 </div>
-                <p className="explorer-folder-scan-note">
-                  Calculated on demand from Garage; results may change if other
-                  S3 clients modify objects.
-                </p>
+                <p className="explorer-folder-scan-note">Calculated on demand from Garage; results may change if other S3 clients modify objects.</p>
               </>
             ) : activeItem ? (
               <>
@@ -1175,3 +1118,4 @@ export function BucketObjects({
     </section>
   );
 }
+

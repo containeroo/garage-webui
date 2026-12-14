@@ -11,6 +11,9 @@ import (
 	"github.com/containeroo/garage-webui/internal/signing"
 )
 
+// ErrBucketNotEmpty indicates that Garage still contains objects or incomplete uploads.
+var ErrBucketNotEmpty = errors.New("bucket contains objects or incomplete uploads")
+
 // AdminClient exposes only the typed Garage operations needed for bucket deletion.
 type AdminClient interface {
 	// GetBucket loads bucket metadata and its assigned keys.
@@ -82,7 +85,7 @@ func removeGarageBucket(ctx context.Context, client AdminClient, bucketID string
 	}
 
 	if bucket.HasObjects() {
-		return http.StatusConflict, errors.New("bucket contains objects or incomplete uploads")
+		return http.StatusConflict, ErrBucketNotEmpty
 	}
 
 	if err := client.DeleteBucket(ctx, bucketID); err != nil {
@@ -110,8 +113,7 @@ func revokeManagedKeys(ctx context.Context, client AdminClient, keyIDs []string)
 
 // garageErrorStatus preserves upstream client-error status codes for the web response.
 func garageErrorStatus(err error) int {
-	var status *admin.StatusError
-	if errors.As(err, &status) {
+	if status, ok := errors.AsType[*admin.StatusError](err); ok {
 		return status.Status
 	}
 

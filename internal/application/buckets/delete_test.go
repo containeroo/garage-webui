@@ -188,7 +188,7 @@ func TestDeleteBucketFailureDoesNotRevokeKeys(t *testing.T) {
 		service := New(store)
 		status, _, err := service.Delete(context.Background(), client, "bucket")
 		api.Close()
-		require.Error(t, err)
+		require.ErrorIs(t, err, ErrBucketNotEmpty)
 		assert.Equal(t, http.StatusConflict, status)
 		assert.False(t, keysRevoked, "failed deletion must not revoke keys")
 		assert.Equal(t, []string{"managed-key"}, store.keys)
