@@ -156,11 +156,9 @@ func TestMigrationsIntegration(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
 	for range 2 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			results <- store.Migrate(ctx, logger)
-		}()
+		})
 	}
 
 	wg.Wait()

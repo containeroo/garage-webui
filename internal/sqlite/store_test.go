@@ -141,9 +141,7 @@ func TestConcurrentBucketLocks(t *testing.T) {
 	var wg sync.WaitGroup
 	failures := make(chan error, 20)
 	for range 20 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			lock, err := store.LockBucket(context.Background(), "bucket")
 			if err != nil {
 				failures <- err
@@ -156,7 +154,7 @@ func TestConcurrentBucketLocks(t *testing.T) {
 			if err := lock.Close(); err != nil {
 				failures <- err
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	close(failures)
@@ -176,9 +174,7 @@ func TestConcurrentLoginBudget(t *testing.T) {
 	var wg sync.WaitGroup
 	failures := make(chan error, 60)
 	for range 60 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			ok, err := store.allowLoginAt(ctx, "127.0.0.1", now)
 			if err != nil {
 				failures <- err
@@ -186,7 +182,7 @@ func TestConcurrentLoginBudget(t *testing.T) {
 			if ok {
 				allowed.Add(1)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	close(failures)

@@ -10,11 +10,9 @@ import (
 func (a *Application) startCleanup(ctx context.Context, logger *slog.Logger) {
 	cleanupCtx, stopCleanup := context.WithCancel(ctx)
 	a.stopCleanup = stopCleanup
-	a.cleanupDone.Add(1)
-	go func() {
-		defer a.cleanupDone.Done()
+	a.cleanupDone.Go(func() {
 		a.runCleanup(cleanupCtx, logger)
-	}()
+	})
 }
 
 // runCleanup cleans immediately, then repeats hourly until shutdown.

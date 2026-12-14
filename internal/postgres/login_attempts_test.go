@@ -31,7 +31,7 @@ func TestLoginLimiter(t *testing.T) {
 		require.NoError(t, err)
 	}
 	peer := fmt.Sprintf("%s-%d", t.Name(), time.Now().UnixNano())
-	for i := 0; i < loginAttemptsPerMinute; i++ {
+	for i := range loginAttemptsPerMinute {
 		allowed, err := store.AllowLogin(ctx, peer)
 		require.NoError(t, err, "login attempt %d", i)
 		assert.True(t, allowed, "attempt %d must be allowed within the budget", i)

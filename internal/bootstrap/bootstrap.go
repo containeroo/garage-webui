@@ -63,8 +63,7 @@ func New(ctx context.Context, cfg cli.Flags, logger *slog.Logger, assets, themeF
 	app.startCleanup(ctx, logger)
 	workerCtx, stopJobs := context.WithCancel(ctx)
 	app.stopJobs = stopJobs
-	app.jobsDone.Add(1)
-	go func() { defer app.jobsDone.Done(); backgroundJobs.Run(workerCtx) }()
+	app.jobsDone.Go(func() { ; backgroundJobs.Run(workerCtx) })
 
 	return app, nil
 }

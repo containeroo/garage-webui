@@ -282,7 +282,7 @@ func TestBucketScopedSigner(t *testing.T) {
 
 		assert.NotContains(t, address, "secret-", "secret leaked into signed URL")
 
-		credential := strings.Split(u.Query().Get("X-Amz-Credential"), "/")[0]
+		credential, _, _ := strings.Cut(u.Query().Get("X-Amz-Credential"), "/")
 		if previous, found := keys[bucket]; found {
 			assert.Equal(t, previous, credential, "repeated uploads must reuse the bucket key")
 		}
@@ -303,7 +303,7 @@ func TestBucketScopedSigner(t *testing.T) {
 
 		assert.NotContains(t, address, "secret-", "secret leaked into signed URL")
 
-		credential := strings.Split(u.Query().Get("X-Amz-Credential"), "/")[0]
+		credential, _, _ := strings.Cut(u.Query().Get("X-Amz-Credential"), "/")
 		if previous, found := keys[bucket]; found {
 			assert.Equal(t, previous, credential, "repeated uploads must reuse the bucket key")
 		}
@@ -324,7 +324,7 @@ func TestBucketScopedSigner(t *testing.T) {
 
 		assert.NotContains(t, address, "secret-", "secret leaked into signed URL")
 
-		credential := strings.Split(u.Query().Get("X-Amz-Credential"), "/")[0]
+		credential, _, _ := strings.Cut(u.Query().Get("X-Amz-Credential"), "/")
 		if previous, found := keys[bucket]; found {
 			assert.Equal(t, previous, credential, "repeated uploads must reuse the bucket key")
 		}
@@ -421,15 +421,13 @@ func TestConcurrentBucketUploads(t *testing.T) {
 	var wg sync.WaitGroup
 	failures := make(chan error, 12)
 	for i := range 12 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			bucket := fmt.Sprintf("bucket-%d", i%3)
 			_, err := manager.UploadURL(context.Background(), bucket, bucket, "file.txt", time.Now())
 			if err != nil {
 				failures <- err
 			}
-		}()
+		})
 	}
 
 	wg.Wait()

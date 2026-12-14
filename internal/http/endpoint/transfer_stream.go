@@ -105,8 +105,7 @@ func streamErrorHandler(logger *slog.Logger, input transferRequest) func(http.Re
 		if r.Context().Err() != nil {
 			return
 		}
-		var oversized *http.MaxBytesError
-		if errors.As(err, &oversized) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			httpresponse.Problem(w, http.StatusRequestEntityTooLarge, "request body too large")
 			return
 		}
