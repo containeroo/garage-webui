@@ -14,6 +14,7 @@ import (
 	"github.com/containeroo/garage-webui/internal/credential"
 	"github.com/containeroo/garage-webui/internal/garage/admin"
 	"github.com/containeroo/garage-webui/internal/storage"
+	"github.com/containeroo/tinyflags"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -88,7 +89,7 @@ func TestCoreSessions(t *testing.T) {
 		t.Cleanup(upstream.Close)
 
 		store := &sessionStore{entries: make(map[string]sessionRecord)}
-		config := Config{GarageURL: upstream.URL, SessionSecret: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))}
+		config := Config{GarageURL: upstream.URL, SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))}
 		service, err := New(store, config)
 		require.NoError(t, err)
 
@@ -127,7 +128,7 @@ func TestCoreSessions(t *testing.T) {
 		store := &sessionStore{entries: make(map[string]sessionRecord)}
 		service, err := New(store, Config{
 			GarageURL:     "http://garage.example:3903",
-			SessionSecret: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+			SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(make([]byte, 32))),
 		})
 		require.NoError(t, err)
 

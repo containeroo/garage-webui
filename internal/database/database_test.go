@@ -6,13 +6,14 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/containeroo/tinyflags"
 	"github.com/stretchr/testify/require"
 )
 
 func TestSQLiteSelection(t *testing.T) {
 	t.Parallel()
 
-	cfg := Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "console.db")}
+	cfg := Config{URL: tinyflags.NewSecret("sqlite:" + filepath.Join(t.TempDir(), "console.db"))}
 	store, err := Open(context.Background(), cfg, slog.Default())
 	require.NoError(t, err)
 	defer store.Close()
@@ -29,7 +30,7 @@ func TestInvalidDatabaseURL(t *testing.T) {
 		t.Parallel()
 
 		value := ""
-		_, err := Open(context.Background(), Config{URL: value}, slog.Default())
+		_, err := Open(context.Background(), Config{URL: tinyflags.NewSecret(value)}, slog.Default())
 		require.Error(t, err)
 	})
 
@@ -37,7 +38,7 @@ func TestInvalidDatabaseURL(t *testing.T) {
 		t.Parallel()
 
 		value := "mysql://localhost/database"
-		_, err := Open(context.Background(), Config{URL: value}, slog.Default())
+		_, err := Open(context.Background(), Config{URL: tinyflags.NewSecret(value)}, slog.Default())
 		require.Error(t, err)
 	})
 
@@ -45,7 +46,7 @@ func TestInvalidDatabaseURL(t *testing.T) {
 		t.Parallel()
 
 		value := "postgres://%invalid"
-		_, err := Open(context.Background(), Config{URL: value}, slog.Default())
+		_, err := Open(context.Background(), Config{URL: tinyflags.NewSecret(value)}, slog.Default())
 		require.Error(t, err)
 	})
 }

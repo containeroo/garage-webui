@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/containeroo/tinyflags"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,7 +33,7 @@ func TestS3Endpoints(t *testing.T) {
 				S3PublicURL:   upstream.URL,
 				S3URL:         upstream.URL,
 				Region:        "garage",
-				SessionSecret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+				SessionSecret: tinyflags.NewSecret("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),
 			}
 			if separate {
 				cfg.PublicURL = "https://console.example"

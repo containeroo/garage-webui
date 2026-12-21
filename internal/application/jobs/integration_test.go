@@ -18,6 +18,7 @@ import (
 	"github.com/containeroo/garage-webui/internal/auth"
 	"github.com/containeroo/garage-webui/internal/credential"
 	"github.com/containeroo/garage-webui/internal/sqlite"
+	"github.com/containeroo/tinyflags"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -75,7 +76,7 @@ func TestRecursiveJobDeletesAndPersists(t *testing.T) {
 	db, err := sqlite.Open(t.Context(), "sqlite:"+filepath.Join(t.TempDir(), "jobs.db"), slog.Default())
 	require.NoError(t, err)
 	t.Cleanup(db.Close)
-	security, err := auth.New(db, auth.Config{GarageURL: "http://garage.example:3903", S3URL: api.URL, Region: "garage", SessionSecret: base64.StdEncoding.EncodeToString(make([]byte, 32))})
+	security, err := auth.New(db, auth.Config{GarageURL: "http://garage.example:3903", S3URL: api.URL, Region: "garage", SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(make([]byte, 32)))})
 	require.NoError(t, err)
 	coordinator, err := New(db, security, assembly.New(security, db, "http://localhost:8080"), slog.Default())
 	require.NoError(t, err)

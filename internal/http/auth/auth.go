@@ -8,6 +8,7 @@ import (
 	core "github.com/containeroo/garage-webui/internal/auth"
 	"github.com/containeroo/garage-webui/internal/storage"
 	"github.com/containeroo/garage-webui/internal/utils"
+	"github.com/containeroo/tinyflags"
 )
 
 // Credential describes a Garage secret used to authenticate a browser session.
@@ -47,7 +48,7 @@ type Config struct {
 	// Region specifies the Garage S3 signing region.
 	Region string
 	// SessionSecret encrypts session credentials stored in the database.
-	SessionSecret string
+	SessionSecret tinyflags.Secret
 }
 
 // New validates browser configuration and creates a core authentication service.

@@ -26,7 +26,7 @@ type Flags struct {
 	// ThemeDirectory contains optional custom YAML themes.
 	ThemeDirectory string
 	// SessionSecret encrypts stored Garage credentials.
-	SessionSecret string
+	SessionSecret tinyflags.Secret
 	// S3URL is the server-side S3 endpoint; empty uses S3PublicURL.
 	S3URL string
 	// S3PublicURL is the browser-accessible S3 API endpoint used for direct uploads.
@@ -71,9 +71,8 @@ func registerGarage(tf *tinyflags.FlagSet, cfg *Flags) {
 		Required().
 		Value()
 
-	tf.StringVar(&cfg.SessionSecret, "session-secret", "", "Base64-encoded 32-byte key encrypting Garage credential sessions").
+	tf.SecretVar(&cfg.SessionSecret, "session-secret", tinyflags.Secret{}, "Base64-encoded 32-byte key encrypting Garage credential sessions").
 		Required().
-		OverriddenValueMaskFn(tinyflags.MaskFirstLast).
 		Value()
 }
 
@@ -103,11 +102,10 @@ func registerS3(tf *tinyflags.FlagSet, cfg *Flags) func() {
 
 // registerDatabase exposes the database URL and PostgreSQL-only pool options.
 func registerDatabase(tf *tinyflags.FlagSet, cfg *database.Config) {
-	tf.StringVar(&cfg.URL, "database-url", "", "PostgreSQL URL or SQLite file URL (sqlite:///absolute/path or sqlite:relative/path)").
+	tf.SecretVar(&cfg.URL, "database-url", tinyflags.Secret{}, "PostgreSQL URL or SQLite file URL (sqlite:///absolute/path or sqlite:relative/path)").
 		Section(appkitconfig.SectionDatabase).
 		Placeholder("URL").
 		Required().
-		OverriddenValueMaskFn(tinyflags.MaskPostgresURL).
 		Value()
 
 	tf.Int32Var(&cfg.MaxConns, "database-max-conns", 0, "Maximum PostgreSQL connections; 0 uses driver defaults").
