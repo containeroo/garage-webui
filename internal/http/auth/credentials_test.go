@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"github.com/containeroo/garage-webui/internal/credential"
+	"github.com/containeroo/tinyflags"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -29,7 +30,7 @@ func TestAdminValidationErrors(t *testing.T) {
 		svc, err := New(&testStore{records: map[string]testRecord{}}, Config{
 			GarageURL:     api.URL,
 			PublicURL:     "http://localhost:8080",
-			SessionSecret: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+			SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(make([]byte, 32))),
 		})
 		require.NoError(t, err)
 		_, err = svc.Admin(context.Background(), "secret")
@@ -51,7 +52,7 @@ func TestAdminValidationErrors(t *testing.T) {
 		svc, err := New(&testStore{records: map[string]testRecord{}}, Config{
 			GarageURL:     api.URL,
 			PublicURL:     "http://localhost:8080",
-			SessionSecret: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+			SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(make([]byte, 32))),
 		})
 		require.NoError(t, err)
 		_, err = svc.Admin(context.Background(), "secret")
@@ -73,7 +74,7 @@ func TestAdminValidationErrors(t *testing.T) {
 		svc, err := New(&testStore{records: map[string]testRecord{}}, Config{
 			GarageURL:     api.URL,
 			PublicURL:     "http://localhost:8080",
-			SessionSecret: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+			SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(make([]byte, 32))),
 		})
 		require.NoError(t, err)
 		_, err = svc.Admin(context.Background(), "secret")
@@ -95,7 +96,7 @@ func TestAdminValidationErrors(t *testing.T) {
 		svc, err := New(&testStore{records: map[string]testRecord{}}, Config{
 			GarageURL:     api.URL,
 			PublicURL:     "http://localhost:8080",
-			SessionSecret: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+			SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(make([]byte, 32))),
 		})
 		require.NoError(t, err)
 		_, err = svc.Admin(context.Background(), "secret")
@@ -117,7 +118,7 @@ func TestAdminValidationErrors(t *testing.T) {
 		svc, err := New(&testStore{records: map[string]testRecord{}}, Config{
 			GarageURL:     api.URL,
 			PublicURL:     "http://localhost:8080",
-			SessionSecret: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+			SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(make([]byte, 32))),
 		})
 		require.NoError(t, err)
 		_, err = svc.Admin(context.Background(), "secret")
@@ -139,7 +140,7 @@ func TestAdminValidationErrors(t *testing.T) {
 		svc, err := New(&testStore{records: map[string]testRecord{}}, Config{
 			GarageURL:     api.URL,
 			PublicURL:     "http://localhost:8080",
-			SessionSecret: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+			SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(make([]byte, 32))),
 		})
 		require.NoError(t, err)
 		_, err = svc.Admin(context.Background(), "secret")
@@ -156,7 +157,7 @@ func TestRejectMixedCredentials(t *testing.T) {
 	service, err := New(&testStore{records: map[string]testRecord{}}, Config{
 		GarageURL:     "http://garage.example:3903",
 		PublicURL:     "http://console.example",
-		SessionSecret: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+		SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(make([]byte, 32))),
 	})
 	require.NoError(t, err)
 

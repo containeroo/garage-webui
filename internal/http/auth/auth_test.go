@@ -13,6 +13,7 @@ import (
 	"github.com/containeroo/garage-webui/internal/credential"
 	"github.com/containeroo/garage-webui/internal/garage/admin"
 	"github.com/containeroo/garage-webui/internal/storage"
+	"github.com/containeroo/tinyflags"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -59,7 +60,7 @@ func TestCredentialSessions(t *testing.T) {
 	}))
 	defer upstream.Close()
 	store := &testStore{records: map[string]testRecord{}}
-	cfg := Config{PublicURL: "https://console.example", GarageURL: upstream.URL, SessionSecret: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{42}, 32)), RoutePrefix: "/console"}
+	cfg := Config{PublicURL: "https://console.example", GarageURL: upstream.URL, SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{42}, 32))), RoutePrefix: "/console"}
 	service, err := New(store, cfg)
 	require.NoError(t, err)
 	response := httptest.NewRecorder()
@@ -101,7 +102,7 @@ func TestSessionTamperingAndExpiration(t *testing.T) {
 	t.Parallel()
 
 	store := &testStore{records: map[string]testRecord{}}
-	cfg := Config{PublicURL: "http://console.example", GarageURL: "http://garage:3903", SessionSecret: base64.StdEncoding.EncodeToString(make([]byte, 32))}
+	cfg := Config{PublicURL: "http://console.example", GarageURL: "http://garage:3903", SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(make([]byte, 32)))}
 	service, err := New(store, cfg)
 	require.NoError(t, err)
 	req := httptest.NewRequest("GET", "/api/session", nil)
@@ -113,7 +114,7 @@ func TestSessionTamperingAndExpiration(t *testing.T) {
 	store.records[string(h)] = testRecord{expires: time.Now().Add(-time.Minute)}
 	_, err = service.Authenticate(req)
 	assert.ErrorIs(t, err, ErrUnauthenticated)
-	cfg.SessionSecret = "bad"
+	cfg.SessionSecret = tinyflags.NewSecret("bad")
 	_, err = New(store, cfg)
 	require.Error(t, err)
 }

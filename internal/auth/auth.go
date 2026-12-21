@@ -8,6 +8,7 @@ import (
 	"errors"
 	"github.com/containeroo/garage-webui/internal/garage/admin"
 	"github.com/containeroo/garage-webui/internal/storage"
+	"github.com/containeroo/tinyflags"
 	"time"
 )
 
@@ -46,7 +47,7 @@ type Config struct {
 	// Region specifies the S3 signing region.
 	Region string
 	// SessionSecret provides the secret used to derive session encryption keys.
-	SessionSecret string
+	SessionSecret tinyflags.Secret
 }
 
 // New validates deployment configuration and prepares session encryption.
@@ -55,7 +56,7 @@ func New(store storage.Sessions, cfg Config) (*Service, error) {
 		return nil, errors.New("session storage is required")
 	}
 
-	key, err := base64.StdEncoding.DecodeString(cfg.SessionSecret)
+	key, err := base64.StdEncoding.DecodeString(cfg.SessionSecret.Reveal())
 	if err != nil || len(key) != 32 {
 		return nil, errors.New("session-secret must be a base64-encoded 32-byte key")
 	}

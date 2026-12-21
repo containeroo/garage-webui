@@ -24,6 +24,7 @@ import (
 	"github.com/containeroo/garage-webui/internal/sqlite"
 	"github.com/containeroo/garage-webui/internal/storage"
 	"github.com/containeroo/garage-webui/web"
+	"github.com/containeroo/tinyflags"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -115,7 +116,7 @@ func testGarageCredentialFlow(t *testing.T, store storage.Store) {
 		w.Write([]byte(`<ListAllMyBucketsResult><Buckets><Bucket><Name>allowed</Name></Bucket></Buckets></ListAllMyBucketsResult>`)) // nolint:errcheck
 	}))
 	defer s3server.Close()
-	authentication, err := auth.New(store, auth.Config{PublicURL: "http://console.example", GarageURL: upstream.URL, S3URL: s3server.URL, S3PublicURL: "https://browser-s3.example", Region: "garage", SessionSecret: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{3}, 32))})
+	authentication, err := auth.New(store, auth.Config{PublicURL: "http://console.example", GarageURL: upstream.URL, S3URL: s3server.URL, S3PublicURL: "https://browser-s3.example", Region: "garage", SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{3}, 32)))})
 	require.NoError(t, err)
 	handler := New(Config{
 		Authentication:  authentication,

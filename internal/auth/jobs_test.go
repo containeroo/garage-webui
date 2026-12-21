@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/containeroo/garage-webui/internal/credential"
+	"github.com/containeroo/tinyflags"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -13,7 +14,7 @@ import (
 // TestJobCredentialIsolation verifies job secrets cannot be read without the correct key or job ID.
 func TestJobCredentialIsolation(t *testing.T) {
 	t.Parallel()
-	config := Config{GarageURL: "http://garage.example:3903", SessionSecret: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{42}, 32))}
+	config := Config{GarageURL: "http://garage.example:3903", SessionSecret: tinyflags.NewSecret(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{42}, 32)))}
 	service, err := New(&sessionStore{entries: map[string]sessionRecord{}}, config)
 	require.NoError(t, err)
 	original := Credential{Kind: credential.S3, AccessKeyID: "GKtest", SecretAccessKey: "secret"}

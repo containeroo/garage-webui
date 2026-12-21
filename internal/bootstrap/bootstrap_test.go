@@ -14,6 +14,7 @@ import (
 	"github.com/containeroo/garage-webui/internal/database"
 	"github.com/containeroo/garage-webui/web"
 	themes "github.com/containeroo/themekit"
+	"github.com/containeroo/tinyflags"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -45,9 +46,9 @@ func TestDatabaseOwnership(t *testing.T) {
 		t.Parallel()
 
 		cfg := cli.Flags{
-			Database:      database.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "console.db")},
+			Database:      database.Config{URL: tinyflags.NewSecret("sqlite:" + filepath.Join(t.TempDir(), "console.db"))},
 			GarageURL:     "http://garage.example:3903",
-			SessionSecret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+			SessionSecret: tinyflags.NewSecret("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),
 			S3Region:      "garage",
 		}
 		cfg.Server.PublicURL = "http://console.example"
@@ -85,14 +86,14 @@ func TestDatabaseOwnership(t *testing.T) {
 		t.Parallel()
 
 		cfg := cli.Flags{
-			Database:      database.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "console.db")},
+			Database:      database.Config{URL: tinyflags.NewSecret("sqlite:" + filepath.Join(t.TempDir(), "console.db"))},
 			GarageURL:     "http://garage.example:3903",
-			SessionSecret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+			SessionSecret: tinyflags.NewSecret("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),
 			S3Region:      "garage",
 		}
 		cfg.Server.PublicURL = "http://console.example"
 
-		cfg.SessionSecret = "invalid"
+		cfg.SessionSecret = tinyflags.NewSecret("invalid")
 
 		app, err := New(t.Context(), cfg, slog.Default(), web.Assets, themes.Files)
 
@@ -109,9 +110,9 @@ func TestDatabaseOwnership(t *testing.T) {
 		t.Parallel()
 
 		cfg := cli.Flags{
-			Database:      database.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "console.db")},
+			Database:      database.Config{URL: tinyflags.NewSecret("sqlite:" + filepath.Join(t.TempDir(), "console.db"))},
 			GarageURL:     "http://garage.example:3903",
-			SessionSecret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+			SessionSecret: tinyflags.NewSecret("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),
 			S3Region:      "garage",
 		}
 		cfg.Server.PublicURL = "http://console.example"

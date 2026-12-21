@@ -9,12 +9,18 @@ import (
 )
 
 func TestCredentialConfiguration(t *testing.T) {
-	t.Setenv("GARAGE_WEBUI__DATABASE_URL", "postgres://localhost/test")
+	t.Setenv("GARAGE_WEBUI__DATABASE_URL", "postgres://user:private@localhost/test")
 	t.Setenv("GARAGE_WEBUI__GARAGE_URL", "http://localhost:3903")
 	t.Setenv("GARAGE_WEBUI__SESSION_SECRET", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 	cfg, err := Parse(nil, "test")
 	require.NoError(t, err)
-	assert.NotEmpty(t, cfg.SessionSecret)
+	assert.Equal(t, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", cfg.SessionSecret.Reveal())
+	assert.Equal(t, "postgres://user:private@localhost/test", cfg.Database.URL.Reveal())
+
+	overrides := cfg.Overrides.Values()
+	assert.Equal(t, "[REDACTED]", overrides["session-secret"])
+	assert.Equal(t, "[REDACTED]", overrides["database-url"])
+
 	t.Run("--auth-mode=local", func(t *testing.T) {
 		flag := "--auth-mode=local"
 		_, err := Parse([]string{flag}, "test")
@@ -52,7 +58,7 @@ func TestSQLiteConfiguration(t *testing.T) {
 	t.Setenv("GARAGE_WEBUI__SESSION_SECRET", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 	cfg, err := Parse(nil, "test")
 	require.NoError(t, err)
-	assert.Equal(t, "sqlite:///data/console.db", cfg.Database.URL)
+	assert.Equal(t, "sqlite:///data/console.db", cfg.Database.URL.Reveal())
 	assert.Zero(t, cfg.Database.MaxConns)
 	assert.Zero(t, cfg.Database.MinIdleConns)
 }
