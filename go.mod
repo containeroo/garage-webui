@@ -8,7 +8,7 @@ require (
 	github.com/containeroo/themekit v0.2.0
 	github.com/containeroo/tinyflags v0.19.0
 	github.com/gofrs/flock v0.13.2
-	github.com/jackc/pgx/v5 v5.14.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/stretchr/testify v1.12.1
 	modernc.org/sqlite v1.64.0
 )
