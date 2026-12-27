@@ -73,7 +73,7 @@ export function BucketRows({
   onSelect: (b: Bucket, tab?: BucketTab) => void;
   /** Whether the initial resource list loaded successfully. */
   loaded: boolean;
-  /** Whether the list is currently awaiting a response. */
+  /** Whether a list request is in progress. */
   loading: boolean;
   /** Whether bucket actions are restricted to object browsing. */
   browseOnly?: boolean;
@@ -82,12 +82,12 @@ export function BucketRows({
     return (
       <Empty
         text={loading ? "Loading buckets…" : "Buckets unavailable"}
-        detail={loading ? "Please wait." : "Refresh to try again."}
+        detail={loading ? undefined : "Refresh to try again."}
       />
     );
   if (!buckets.length)
     return (
-      <Empty text="No buckets yet" detail="Create a bucket to get started." />
+      <Empty text="No buckets yet" />
     );
   return (
     <div className="table">

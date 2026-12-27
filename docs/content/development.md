@@ -15,9 +15,11 @@ make test
 make test-e2e
 ```
 
-The E2E target builds the application and starts isolated Garage and PostgreSQL containers. Playwright exercises admin-token creation, editing, revocation, scoped permissions, S3 bucket restrictions, read-only enforcement, and object operations. Cleanup removes only the disposable project and volumes. The suite uploads 257 MiB files through the backend and directly to S3, and verifies multipart cancellation.
+`make test-e2e` builds the Web UI, starts isolated Garage and PostgreSQL containers, then removes the stack and its volumes when the tests finish. Playwright runs the tests in `test/e2e` from the `web` package. They cover admin token management, scoped permissions, S3 bucket access, read-only keys and object operations. The multipart tests upload 257 MiB files through the backend and directly to S3, and check cancellation.
 
-PostgreSQL integration tests require `GARAGE_WEBUI_TEST_DATABASE_URL`. Set it to a test database and run `go test -count=1 ./...` to bypass the test cache. Tests use isolated schemas. CI provides the database automatically.
+To run the PostgreSQL integration tests locally, set `GARAGE_WEBUI_TEST_DATABASE_URL` to a test database and run `go test -count=1 ./...` to bypass the test cache. Each test uses an isolated schema. CI supplies the database.
+
+SQLite storage tests need no external services. Run `E2E_DATABASE=sqlite make test-e2e` to start Garage without PostgreSQL and discard the SQLite database after the browser tests. CI runs the suite against both databases.
 
 ## Screenshots
 
@@ -25,40 +27,55 @@ PostgreSQL integration tests require `GARAGE_WEBUI_TEST_DATABASE_URL`. Set it to
 make screenshots
 ```
 
-This target starts the same isolated stack and captures the real UI with Playwright. Screenshots are written to `docs/assets/screenshots` and referenced by the README and documentation.
+The target starts the isolated stack. Playwright saves the screenshots for the README and documentation in `docs/assets/screenshots`.
 
-SQLite storage tests run without external services. Run the complete browser suite against SQLite with `E2E_DATABASE=sqlite make test-e2e`; this starts Garage without a PostgreSQL container and removes the disposable SQLite database on completion. CI runs the browser suite against both databases.
+## Recursive search benchmark
 
-To measure recursive search against real Garage listings, run `E2E_DATABASE=sqlite make benchmark-search`. The opt-in benchmark seeds a disposable bucket incrementally with 10,000, 20,000, 50,000 and 100,000 small objects and reports time to first result, total scan time and batch count. Override the increasing sizes with `E2E_SEARCH_SIZES=10000,20000,50000,100000,500000,1000000`. Seeding and scanning large datasets can take considerable time and disk space; the E2E stack removes its disposable volumes afterward.
+Run `make benchmark-search` with PostgreSQL or `E2E_DATABASE=sqlite make benchmark-search` with SQLite. The benchmark grows a disposable bucket to 10,000, 20,000, 50,000 and 100,000 objects. At each size it reports time to first result, total scan time and batch count. Set `E2E_SEARCH_SIZES` to a comma-separated list of increasing sizes to change the sequence. The stack removes its volumes after the run.
 
-Recursive filename searches use 1,000-key Garage listing pages, stream NDJSON results, and scan independent directory-prefix partitions with at most eight concurrent S3 requests per search. Directory discovery and recursive scanning run concurrently: after a small sample of child prefixes, seven workers start scanning disjoint groups while discovery continues with the eighth listing slot. Single-child directory chains are descended before partitioning; flat prefixes remain sequential. The browser can cancel a running search. `make benchmark-search` measures this against an isolated Garage instance.
+Search reads up to 1,000 keys per page and streams results as NDJSON. After sampling child prefixes, seven workers scan separate groups while an eighth request continues discovery. Search follows single-child directory chains before splitting the work and scans flat prefixes sequentially. You can cancel a search in the browser.
 
-Run `E2E_DATABASE=sqlite E2E_SEARCH_MILLION=1 make benchmark-search` for the one-million-object end-to-end test. It seeds one million objects in a disposable bucket, measures a complete API scan, then searches through the browser for the last object and verifies the full scanned count and result. Seeding may take many hours and requires substantial disk space. For a quick smoke test of this workflow, set `E2E_SEARCH_SIZES` to a smaller single value, for example `E2E_SEARCH_SIZES=100`.
+Run `E2E_DATABASE=sqlite E2E_SEARCH_MILLION=1 make benchmark-search` to seed one million objects, time a full API scan and search for the last object in the browser. The test checks the result and scanned count. Seeding can take hours and requires substantial disk space. Add `E2E_SEARCH_SIZES=100` to try the same checks with 100 objects.
 
-For manual testing, `make e2e-up` builds and starts a separate Garage and Web UI stack and seeds a new bucket with 1,000 nested objects. Open `http://localhost:18080` and sign in with `local-garage-admin-token`. Set `E2E_OBJECT_COUNT` to change the seed size (for example, `make e2e-up E2E_OBJECT_COUNT=10000`); large values take considerable time and disk space. Each `e2e-up` or `make e2e-seed` creates a new bucket, preserving earlier test data. Use `make e2e-logs` to follow logs and `make e2e-down` to stop the stack while keeping its volumes. `make e2e-reset` deletes this dedicated stack's volumes. Ports can be changed with `E2E_WEBUI_PORT` and `E2E_S3_PORT`; pass the same values to subsequent commands.
+## Manual testing
+
+Run `make e2e-up` to start a separate Garage and Web UI stack. Open `http://localhost:18080` and sign in with `local-garage-admin-token`. If you override `E2E_WEBUI_PORT` or `E2E_S3_PORT`, pass the same values to subsequent commands.
+
+Each `make e2e-up` or `make e2e-seed` creates a new bucket with 1,000 nested objects by default. To change the count, run `make e2e-up E2E_OBJECT_COUNT=10000`.
+
+- Follow the logs with `make e2e-logs`.
+- Stop the stack with `make e2e-down` and restart it with `make e2e-start` to keep existing buckets without creating another.
+- **`make e2e-reset` deletes the manual stack’s volumes.**
 
 Use `make e2e-up-large` to start the manual stack and seed a new bucket with 1,000,000 objects across exactly 64,000 root-level virtual directories. It creates 15 or 16 objects per directory. Seeding can take many hours and requires substantial disk space. For a smaller trial, override both values, for example `make e2e-up-large E2E_SCALE_OBJECT_COUNT=1000 E2E_SCALE_DIRECTORY_COUNT=64`.
 
-The manual stack retains buckets after an interrupted seed. To **resume the same bucket** without overwriting previously uploaded seed objects, find its `manual-e2e-...` alias in the Web UI and run:
+### Resume or extend a large seed
+
+Start the manual stack and find the existing bucket’s `manual-e2e-...` alias in the Web UI. Both commands use the layout from `e2e-up-large`. Match the original `E2E_SCALE_DIRECTORY_COUNT` (default 64,000). Neither command creates or deletes buckets.
+
+To fill gaps after an interrupted upload, run
 
 ```sh
 make e2e-resume E2E_BUCKET=manual-e2e-1234567890123
 ```
 
-The resume target scans the existing bucket through the Web UI's streaming search, then fills any missing seeded keys from index 0 through `E2E_SCALE_OBJECT_COUNT - 1` (1,000,000 by default). It uses `E2E_SCALE_DIRECTORY_COUNT` (64,000 by default); keep this the same as the original `e2e-up-large` run. This handles gaps caused by interrupted concurrent uploads. The initial scan can take time for very large buckets. A truncated or failed scan stops seeding rather than assuming the bucket is empty.
+Resume scans the bucket through the Web UI’s streaming search and uploads only missing keys from index 0 through `E2E_SCALE_OBJECT_COUNT - 1` (one million objects by default). If the scan fails or ends early, the upload stops before writing any objects.
 
-To **append** more keys after the highest existing seed index in the same bucket, preserving existing objects:
+To add objects after the highest existing seed index, run
 
 ```sh
 make e2e-append E2E_BUCKET=manual-e2e-1234567890123 E2E_OBJECT_COUNT=250000
 ```
 
-`E2E_OBJECT_COUNT` on `e2e-append` is the number of _additional_ objects (default 1,000), rather than a target total. It does not fill earlier gaps; use resume first if the original run was interrupted. Both targets require an existing bucket alias and never create or delete a bucket. `make e2e-start` restarts the manual stack without creating another bucket; `make e2e-down` preserves volumes and `make e2e-reset` removes them. Resume and append operate against the already-running manual stack.
-
-The new modes are intended for buckets created with `e2e-up-large` and the same deterministic directory layout. Change `E2E_SCALE_DIRECTORY_COUNT` when resuming a run that used a nondefault directory count.
-
-Browser E2E tests live in `test/e2e` and are run from the `web` package by the existing Playwright configuration.
+For `e2e-append`, `E2E_OBJECT_COUNT` sets how many objects to add (default 1,000). Run `e2e-resume` first if you need to fill earlier gaps.
 
 ## Background deletion checks
 
-The job worker is started during application bootstrap. Both PostgreSQL and SQLite apply a deletion-job schema migration automatically. SQLite job tests cover lease takeover and cancellation; the job integration test uses a fake Garage S3 API to verify nested deletion. Run `go test ./internal/application/jobs/... ./internal/auth/... ./internal/sqlite/...` and `make test-e2e` after applying these files. Large recursive deletions are destructive: use a disposable Garage bucket for manual verification.
+The Web UI starts the deletion worker and applies the job schema migrations automatically on both databases. SQLite tests cover lease takeover and cancellation. The integration test uses a fake Garage S3 API to check nested deletions.
+
+```sh
+go test ./internal/application/jobs/... ./internal/auth/... ./internal/sqlite/...
+make test-e2e
+```
+
+Use a disposable Garage bucket for manual tests. Recursive deletion permanently removes objects.

@@ -24,6 +24,7 @@ export async function streamNDJSON(
   let pending = "";
   let completed = false;
 
+  // handleLine validates each event and rejects data after the stream ends.
   function handleLine(line: string) {
     if (!line.trim()) return;
     const value: unknown = JSON.parse(line);
@@ -45,6 +46,7 @@ export async function streamNDJSON(
     onEvent(event);
   }
 
+  // consumeLines leaves a partial event in the buffer for the next chunk.
   function consumeLines() {
     let newline = pending.indexOf("\n");
     while (newline !== -1) {

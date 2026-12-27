@@ -36,7 +36,7 @@ type ClusterNode = {
   addr?: string;
   /** Garage software version advertised by the node. */
   garageVersion?: string;
-  /** Whether this node is currently reachable. */
+  /** Whether the cluster can reach this node. */
   isUp: boolean;
   /** Whether this node is draining stored data. */
   draining: boolean;
@@ -45,7 +45,7 @@ type ClusterNode = {
 };
 /** The active cluster layout version and known node status. */
 type ClusterStatus = {
-  /** Version of the layout currently used by the cluster. */
+  /** Active cluster layout version. */
   layoutVersion: number;
   /** Known cluster nodes and their connectivity metadata. */
   nodes: ClusterNode[];
@@ -233,7 +233,7 @@ export function Cluster({
 
     if (
       await confirm(
-        "Apply all staged layout changes? This will change the cluster layout.",
+        "Apply all staged changes to the cluster layout?",
       )
     )
       void action(async () => {

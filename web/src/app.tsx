@@ -452,7 +452,7 @@ function Workspace({
                       }
                       detail={
                         !loaded || busy
-                          ? "Please wait."
+                          ? undefined
                           : "Refresh to try again."
                       }
                     />

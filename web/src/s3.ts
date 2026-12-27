@@ -52,6 +52,7 @@ export type OperationInput = {
   sourceKey?: string;
   /** Opaque S3 listing position from the preceding page. */
   continuationToken?: string;
+  /** Include objects under nested prefixes. */
   recursive?: boolean;
   /** S3 identifier for the active multipart transfer. */
   uploadId?: string;
@@ -129,7 +130,14 @@ export async function prepareOperation(
 
 /** prepareUpload selects the explicitly requested transfer path for a single file. */
 async function prepareUpload(
-  input: { bucketId: string; key: string; size: number },
+  input: {
+    /** Destination bucket ID. */
+    bucketId: string;
+    /** Full object key, including the folder prefix. */
+    key: string;
+    /** File size in bytes. */
+    size: number;
+  },
   mode: "server" | "direct",
   signal: AbortSignal,
 ): Promise<PreparedOperation> {
@@ -246,8 +254,11 @@ export async function streamSearchObjects(
 
 /** Recursive totals for a virtual S3 folder, updated on every listing page. */
 export type FolderStatistics = {
+  /** Total bytes scanned so far. */
   bytes: number;
+  /** Number of objects scanned so far. */
   objects: number;
+  /** Most recent modification time among scanned objects. */
   lastModified: string;
 };
 

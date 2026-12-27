@@ -2,11 +2,24 @@ import { AdminOperation } from "../admin-operation";
 import { useEffect, useMemo, useState } from "react";
 import { get, type Bucket, type BucketDetails } from "../api";
 
-/** Loading state for Garage's authoritative per-bucket usage counters. */
+/** Loading state for Garage’s per-bucket usage counters. */
 export type BucketUsage =
-  | { status: "loading" }
-  | { status: "unavailable" }
-  | { status: "ready"; bytes: number; objects: number };
+  | {
+      /** The bucket is queued or its request is in flight. */
+      status: "loading";
+    }
+  | {
+      /** The request failed or Garage returned invalid counters. */
+      status: "unavailable";
+    }
+  | {
+      /** Both counters passed validation. */
+      status: "ready";
+      /** Total object size in bytes. */
+      bytes: number;
+      /** Number of objects in the bucket. */
+      objects: number;
+    };
 
 /** Usage is shared across the overview, bucket table, and bucket root. */
 export type BucketUsageMap = Record<string, BucketUsage>;
@@ -16,7 +29,9 @@ function validUsage(
   bucket: BucketDetails,
   id: string,
 ): bucket is BucketDetails & {
+  /** Nonnegative byte count from Garage. */
   bytes: number;
+  /** Nonnegative object count from Garage. */
   objects: number;
 } {
   return (
@@ -31,8 +46,7 @@ function validUsage(
   );
 }
 
-// useBucketUsage progressively loads bounded, cancelable Garage metadata requests.
-// Its workspace owner stays mounted across navigation, so rows are not refetched on tab changes.
+// useBucketUsage limits concurrent requests and shares bucket totals across tabs.
 export function useBucketUsage(
   buckets: Bucket[],
   loaded: boolean,
@@ -52,6 +66,7 @@ export function useBucketUsage(
     setUsage(pending);
 
     let next = 0;
+    // worker claims the next bucket before awaiting its metadata.
     async function worker() {
       while (!controller.signal.aborted) {
         const index = next++;

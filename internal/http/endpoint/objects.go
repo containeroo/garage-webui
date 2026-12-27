@@ -40,8 +40,7 @@ type objectRequest struct {
 	RangeEnd int64 `json:"rangeEnd"`
 }
 
-// toRequest converts the HTTP input into an application request. Search-only
-// page sizing remains internal rather than being accepted from browser input.
+// toRequest maps browser input to a request and leaves search page sizing to the server.
 func (input objectRequest) toRequest() objects.Request {
 	return objects.Request{
 		BucketID:     input.BucketID,

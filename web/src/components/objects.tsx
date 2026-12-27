@@ -46,14 +46,14 @@ import type { BucketUsage } from "../hooks/use-bucket-usage";
 
 const emptyPage: ObjectPage = { items: [], folders: [], nextToken: "" };
 
-// ObjectPreview renders only preview content belonging to the currently selected object.
+// ObjectPreview hides stale previews when the selection changes.
 function ObjectPreview({
   preview,
   item,
 }: {
   /** Authorized preview metadata, when a preview has been requested. */
   preview?: Preview;
-  /** Object whose details and preview are currently selected. */
+  /** Selected object. */
   item: ObjectItem;
 }) {
   if (preview?.key !== item.key) return <File size={48} strokeWidth={1.3} />;
@@ -436,7 +436,7 @@ export function BucketObjects({
   async function remove(keys: string[], folders: string[] = []) {
     if (!keys.length && !folders.length) return;
     const message = folders.length
-      ? `Delete ${folders.length} folder(s) and ${keys.length} file(s)? Every object inside the selected folders and their subfolders will be deleted recursively in the background. This cannot be undone.`
+      ? `Delete ${folders.length} folder(s) and ${keys.length} file(s)? Background deletion includes all files and subfolders. This cannot be undone.`
       : `Delete ${keys.length} selected object(s) in the background? This cannot be undone.`;
     if (!(await confirm(message))) return;
     setBusy(true);

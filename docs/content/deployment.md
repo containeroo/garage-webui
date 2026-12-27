@@ -24,7 +24,7 @@ Open `http://localhost:8080` and sign in with the Garage admin token. Use `local
 
 ## Deployment considerations
 
-This refactor requires a fresh Web UI database and the new `session-secret`. Previous Web UI account schemas and authentication flags are unsupported. Garage data is unaffected.
+If you used the old Web UI account schema, start with a fresh Web UI database and set `--session-secret`. The old authentication flags no longer work. Your Garage data stays intact.
 
 The application requires PostgreSQL or SQLite, a Garage Admin API URL, and a session encryption key. Set a public Web UI origin and a server-reachable S3 endpoint. A browser-reachable S3 endpoint is optional for direct transfers. Keep the database credentials and session encryption key private. For replica coordination, use a direct PostgreSQL connection or session pooling, not transaction or statement pooling. See [Configuration](configuration.md) for the available settings.
 
@@ -50,7 +50,7 @@ docker compose --env-file deploy/.env \
   -f deploy/compose.postgres.yaml up -d
 ```
 
-PostgreSQL is not published to the host. Back up its volume separately; changing `POSTGRES_PASSWORD` in the environment does not change an existing database password.
+PostgreSQL has no published host port. Back up its volume separately. Changing `POSTGRES_PASSWORD` in the environment does not reset an existing database password.
 
 ## Kubernetes
 
@@ -87,4 +87,4 @@ For Kubernetes, use one replica with the `Recreate` deployment strategy and a pe
 
 ## Streamed file transfers
 
-Default uploads and downloads pass through the Web UI. Configure ingress and reverse-proxy body limits and timeouts for the intended transfers. Multipart uploads send individual parts through the backend; ensure request limits permit the configured part sizes. Avoid request/response buffering at the ingress if it would spool large transfers to disk. For very large files, the explicit direct-to-S3 actions bypass these Web UI limits and use the public S3 endpoint instead.
+Uploads and downloads pass through the Web UI by default. Set ingress and reverse-proxy timeouts for the longest transfer you expect. Allow enough request body space for each multipart upload part. Disable request and response buffering if the proxy would write large transfers to disk. Direct S3 transfers bypass the Web UI and its proxy limits.

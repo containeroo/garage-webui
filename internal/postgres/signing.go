@@ -124,8 +124,7 @@ func (l *bucketLock) KeyID(ctx context.Context, purpose signing.Purpose) (string
 	return id, nil
 }
 
-// SaveKeyID records a created key even if the original request was canceled.
-// This makes partial Garage provisioning recoverable on the next request.
+// SaveKeyID stores the key ID even if the request was cancelled so the next request can resume provisioning.
 func (l *bucketLock) SaveKeyID(ctx context.Context, purpose signing.Purpose, id string) error {
 	column, err := signingKeyColumn(purpose)
 	if err != nil {

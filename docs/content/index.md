@@ -4,15 +4,9 @@ Garage Web UI is a web interface for managing [Garage](https://garagehq.deuxfleu
 
 ## Screenshots
 
-The overview brings cluster health and storage usage together.
-
 ![Overview showing cluster health and storage by bucket](/assets/screenshots/overview.png)
 
-Manage buckets and their permissions from the bucket list.
-
 ![Bucket list with overview, permissions, and management actions](/assets/screenshots/buckets.png)
-
-Inspect nodes and cluster layout settings on the cluster page.
 
 ![Cluster page showing node and partition health](/assets/screenshots/cluster.png)
 
@@ -24,7 +18,7 @@ With Docker Compose, Go, and npm installed, run the local development stack from
 make run
 ```
 
-Open [http://localhost:8080](http://localhost:8080) and sign in using admin token `local-garage-admin-token`. The development stack uses local-only credentials and is not a production deployment.
+Open [http://localhost:8080](http://localhost:8080) and sign in using admin token `local-garage-admin-token`. Use this token only for local development.
 
 ## Documentation
 

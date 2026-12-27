@@ -29,24 +29,24 @@ Sign in using a Garage admin token or S3 access key and secret. Configure `--ses
 
 ## SQLite
 
-Use `--database-url sqlite:///data/garage-webui.db` (or `GARAGE_WEBUI__DATABASE_URL=sqlite:///data/garage-webui.db`) to use SQLite instead of PostgreSQL. Relative paths such as `sqlite:./data/garage-webui.db` also work. The database and schema are created automatically. No PostgreSQL server is needed.
+Set `--database-url sqlite:///data/garage-webui.db` or `GARAGE_WEBUI__DATABASE_URL=sqlite:///data/garage-webui.db`. Relative paths such as `sqlite:./data/garage-webui.db` also work. The Web UI creates the database and schema automatically.
 
 SQLite supports one Web UI process per database on a local filesystem. The application holds a process lock and refuses a second instance using the same file. Mount the containing directory as persistent storage, writable by the container user (UID 65532). Keep the directory private: it contains encrypted sessions and signing-key references. The session encryption secret remains required and must stay stable across restarts.
 
-PostgreSQL is the option for multiple replicas. Connection-pool settings apply only to PostgreSQL and are rejected with SQLite. Switching database URLs does not transfer sessions or signing-key references between backends.
+Use PostgreSQL for multiple replicas. SQLite rejects connection pool settings. Switching database URLs leaves sessions and signing-key references in the original database.
 
-SQLite uses WAL mode. Stop the application before copying its database for backup, or use a SQLite-aware online backup tool; copying only the main file while running can omit pending writes. Persist the entire directory, including WAL files. Do not share the SQLite directory between pods or place it on a network filesystem.
+SQLite uses WAL mode. Persist the entire directory, including WAL files. Copying only the main file while the Web UI runs can lose pending writes. Stop the Web UI before copying the database or use a SQLite-aware online backup tool. Do not share the directory between pods or put it on a network filesystem.
 
-### Separate server and browser S3 endpoints
+## Separate server and browser S3 endpoints
 
 Set `GARAGE_WEBUI__S3_URL=http://garage-backup:3900` for S3 credential validation, browsing, and streamed object operations. Keep `GARAGE_WEBUI__S3_PUBLIC_URL=https://garage-s3.example.com` for optional browser-direct uploads and downloads. The internal endpoint may use HTTP even when the Web UI uses HTTPS. Both settings must be origins without paths, credentials, queries, or fragments.
 
-When `--s3-url` is unset, server-side requests use `--s3-public-url`. It does not fall back to the Web UI's `--public-url`. The browser endpoint must remain reachable from the browser and must use HTTPS for an HTTPS Web UI. With a separate internal S3 endpoint, the Web UI pod can contact Garage directly on port 3900 instead of going through the public gateway.
+If you omit `--s3-url`, the server uses `--s3-public-url`. It never uses the Web UI’s `--public-url` for S3 requests. Browsers must be able to reach the public S3 endpoint over HTTPS when the Web UI uses HTTPS. A separate internal endpoint lets the Web UI pod reach Garage on port 3900 without going through the public gateway.
 
 ### Transfer behavior
 
-All default object operations go through the Go backend. Upload and download bytes stream without buffering the complete file. Multipart uploads retain cancellation and abort cleanup, and downloads support range requests. Backend operations use `--s3-url` and the current session's Garage credentials; no shared administrator credential is introduced.
+By default, the Go backend streams uploads and downloads without buffering entire files. It uses `--s3-url` and your session’s Garage credentials. Cancelling a multipart upload aborts it and cleans up the parts. Downloads support range requests.
 
 The upload dialog offers a separate **Upload directly to S3** button. Selected object details offer **Download directly from S3**. These buttons are shown only when `--s3-public-url` is configured. Direct uploads require bucket CORS and do not silently fall back to backend uploads on failure. Normal transfers need no public S3 endpoint when `--s3-url` is provided.
 
-The response-header timeout can also be set with `GARAGE_WEBUI__S3_RESPONSE_HEADER_TIMEOUT`. It does not limit upload/download streaming duration. Transfer metadata is limited to 16 KiB and multipart control XML to 8 MiB; these are protocol bounds, not file-size limits. File requests use the existing S3 single-request/part limits.
+`GARAGE_WEBUI__S3_RESPONSE_HEADER_TIMEOUT` limits how long the server waits for response headers. It does not limit streaming time. Transfer metadata is limited to 16 KiB and multipart control XML to 8 MiB. S3 limits still apply to single requests and individual parts.

@@ -485,8 +485,7 @@ export function AdminTokens({
               </p>
             )}
             <p className="form-intro">
-              This token is shown only once. Copy it and store it securely
-              before closing.
+              Save this token securely before closing the dialog. You won’t see it again.
             </p>
             <label>
               Secret token

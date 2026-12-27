@@ -1,11 +1,13 @@
 # Administration
 
-Use the sidebar to inspect cluster health, browse buckets and manage access keys and admin tokens. Available operations depend on the signed-in Garage credentials and their scopes; see [Authentication](authentication.md).
+Use the sidebar to check cluster health, browse buckets and manage access keys and admin tokens. Your [Garage credentials](authentication.md) determine which actions you can take.
 
-The bucket browser supports object uploads, downloads, previews, copies, moves and deletion. Recursive deletion runs as a background operation; check its progress on the Background operations page.
+In the bucket browser, you can upload, download, preview, copy, move and delete objects. Track recursive deletions under **Background operations**.
 
 ## Storage statistics
 
-The bucket list and bucket root show Garage's authoritative total bytes and object counts. Names and creation dates appear immediately; for Garage admin credentials with `GetBucketInfo` permission, individual totals load asynchronously with at most six concurrent metadata requests. The same in-memory results are reused by the Overview and Browse views. S3-only credentials cannot access the Admin API and see `—` for unavailable bucket totals.
+The bucket list and bucket root show names and creation dates first. If your admin token has `GetBucketInfo`, the Web UI fetches byte and object totals from Garage for up to six buckets at a time. Overview and Browse share the cached totals. S3 keys cannot call the Admin API, so their totals appear as `—`.
 
-S3 folders are virtual key prefixes and have no native size or last-modified timestamp. Select the **Folder details and statistics** icon beside a folder and choose **Calculate statistics** to scan its contents recursively. The details panel streams cumulative object count, total bytes, and latest object modification date. The calculation can be cancelled, and the completed values appear on that folder's row until the listing is refreshed. **Recalculate** gets current values again. Nothing is indexed or persisted: folders containing many objects require a full Garage listing scan, and concurrent S3 writes may change totals during calculation.
+S3 folders are key prefixes. To see a folder’s size, object count and latest modification date, select **Folder details and statistics**, then **Calculate statistics**.
+
+The panel updates as Garage lists the objects in the folder and its subfolders. You can cancel the scan at any time. Completed totals stay on the folder row until you refresh the listing. **Recalculate** scans the entire prefix again. Large folders can take time to scan, and writes during a scan can change the totals.

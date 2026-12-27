@@ -9,6 +9,7 @@ export function BackgroundJobs() {
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
+  // refresh reloads deletion jobs for the signed-in credential.
   const refresh = useCallback(async () => {
     setRefreshing(true);
     setError("");
