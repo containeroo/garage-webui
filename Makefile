@@ -109,6 +109,10 @@ test: frontend ## Run frontend and Go tests and static analysis.
 test-e2e: ## Build, run all E2E tests in an isolated stack, then clean it up.
 	sh test/e2e/run.sh
 
+.PHONY: benchmark-search
+benchmark-search: ## Benchmark recursive search in an isolated E2E stack.
+	E2E_SEARCH_BENCHMARK=1 sh test/e2e/run.sh
+
 test-e2e-existing: ## Run browser tests against a separately managed isolated application (set E2E_BASE_URL).
 	cd web && npm run test:e2e
 

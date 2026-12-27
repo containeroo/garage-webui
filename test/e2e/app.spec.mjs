@@ -16,6 +16,16 @@ async function login(page, token = process.env.E2E_ADMIN_TOKEN) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 }
+async function createBucket(page) {
+  await login(page);
+  await page.getByRole("button", { name: "Buckets", exact: true }).click();
+  await page.getByRole("button", { name: "Create bucket" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill(bucket);
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(bucket).first()).toBeVisible();
+}
 // confirmAdminTokenPrivileges accepts the explicit escalation warning for admin tokens.
 async function confirmAdminTokenPrivileges(page) {
   const dialog = page.getByRole("dialog", { name: "Please confirm" });
@@ -45,15 +55,8 @@ test.describe.serial("Garage credentials and storage", () => {
   test("signs in with an admin token and creates a bucket", async ({
     page,
   }) => {
-    await login(page);
+    await createBucket(page);
     administratorCookies = await page.context().cookies();
-    await page.getByRole("button", { name: "Buckets", exact: true }).click();
-    await page.getByRole("button", { name: "Create bucket" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Name").fill(bucket);
-    await dialog.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(dialog).toBeHidden();
-    await expect(page.getByText(bucket).first()).toBeVisible();
   });
   test("creates, edits and revokes a named admin token through custom dialogs", async ({
     page,
@@ -328,10 +331,6 @@ test.describe.serial("Garage credentials and storage", () => {
     test(`completes a ${direct ? "direct" : "backend"} multipart upload`, async ({
       page,
     }) => {
-      test.skip(
-        process.env.E2E_LARGE_UPLOAD !== "1",
-        "Set E2E_LARGE_UPLOAD=1 to run the 257 MiB multipart test",
-      );
       test.setTimeout(300_000);
       const dir = await mkdtemp(join(tmpdir(), "garage-webui-e2e-"));
       const path = join(dir, "multipart.bin");
@@ -384,10 +383,6 @@ test.describe.serial("Garage credentials and storage", () => {
     });
   }
   test("cancels and aborts a multipart upload", async ({ page }) => {
-    test.skip(
-      process.env.E2E_LARGE_UPLOAD !== "1",
-      "Set E2E_LARGE_UPLOAD=1 to run the 257 MiB multipart test",
-    );
     const dir = await mkdtemp(join(tmpdir(), "garage-webui-e2e-"));
     const path = join(dir, "cancel.bin");
     let release;
@@ -501,162 +496,164 @@ test.describe.serial("Garage credentials and storage", () => {
     await expect(page.getByRole("button", { name: "Previous" })).toHaveCount(0);
   });
 
-  test("benchmarks recursive search at increasing bucket sizes", async ({
-    page,
-  }) => {
-    test.skip(
-      !process.env.E2E_SEARCH_BENCHMARK && !process.env.E2E_SEARCH_MILLION,
-      "Set E2E_SEARCH_BENCHMARK=1 or E2E_SEARCH_MILLION=1 to run the large search test",
-    );
-    test.setTimeout(12 * 60 * 60 * 1000);
-    await page.context().addCookies(administratorCookies);
-    await page.goto("./");
-    const listing = await page.request.get("api/garage/ListBuckets");
-    const buckets = await listing.json();
-    const bucketId = buckets.find((item) =>
-      item.globalAliases?.includes(bucket),
-    )?.id;
-    expect(bucketId).toBeTruthy();
-    const sizes = (
-      process.env.E2E_SEARCH_SIZES ||
-      (process.env.E2E_SEARCH_MILLION ? "1000000" : "10000,20000,50000,100000")
-    )
-      .split(",")
-      .map(Number);
-    let seeded = 0;
-    for (const size of sizes) {
-      expect(Number.isSafeInteger(size) && size > seeded).toBeTruthy();
-      while (seeded < size) {
-        const start = seeded;
-        seeded = Math.min(size, seeded + 20);
-        await Promise.all(
-          Array.from({ length: seeded - start }, async (_, offset) => {
-            const index = start + offset;
-            const key = `benchmark/${Math.floor(index / 100)}/report-${String(index).padStart(8, "0")}.txt`;
-            const signed = await page.request.post("api/uploads/presign", {
-              headers,
-              data: { bucketId, key, size: 1 },
-            });
-            expect(signed.ok()).toBeTruthy();
-            const uploadURL = (await signed.json()).url;
-            await signed.dispose();
-            const upload = await page.request.put(uploadURL, {
-              data: Buffer.from("x"),
-            });
-            expect(upload.ok()).toBeTruthy();
-            await upload.dispose();
+  test(
+    "benchmarks recursive search at increasing bucket sizes",
+    { tag: "@benchmark-search" },
+    async ({ page }) => {
+      test.setTimeout(12 * 60 * 60 * 1000);
+      await createBucket(page);
+      await page.goto("./");
+      const listing = await page.request.get("api/garage/ListBuckets");
+      const buckets = await listing.json();
+      const bucketId = buckets.find((item) =>
+        item.globalAliases?.includes(bucket),
+      )?.id;
+      expect(bucketId).toBeTruthy();
+      const sizes = (
+        process.env.E2E_SEARCH_SIZES ||
+        (process.env.E2E_SEARCH_MILLION
+          ? "1000000"
+          : "10000,20000,50000,100000")
+      )
+        .split(",")
+        .map(Number);
+      let seeded = 0;
+      for (const size of sizes) {
+        expect(Number.isSafeInteger(size) && size > seeded).toBeTruthy();
+        while (seeded < size) {
+          const start = seeded;
+          seeded = Math.min(size, seeded + 20);
+          await Promise.all(
+            Array.from({ length: seeded - start }, async (_, offset) => {
+              const index = start + offset;
+              const key = `benchmark/${Math.floor(index / 100)}/report-${String(index).padStart(8, "0")}.txt`;
+              const signed = await page.request.post("api/uploads/presign", {
+                headers,
+                data: { bucketId, key, size: 1 },
+              });
+              expect(signed.ok()).toBeTruthy();
+              const uploadURL = (await signed.json()).url;
+              await signed.dispose();
+              const upload = await page.request.put(uploadURL, {
+                data: Buffer.from("x"),
+              });
+              expect(upload.ok()).toBeTruthy();
+              await upload.dispose();
+            }),
+          );
+          if (seeded % 5000 === 0)
+            console.log(`Seeded ${seeded} benchmark objects`);
+        }
+        // Use browser fetch so the benchmark observes individual streamed batches.
+        const { scanned, matches, batches, firstResultMs, totalMs } =
+          await page.evaluate(
+            async (input) => {
+              const started = performance.now();
+              const response = await fetch(
+                new URL("api/objects/search", document.baseURI),
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify(input),
+                },
+              );
+              if (!response.ok) throw new Error(await response.text());
+              if (!response.body) throw new Error("missing search stream");
+              const reader = response.body.getReader();
+              const decoder = new TextDecoder();
+              let pending = "";
+              let scanned = 0;
+              let matches = 0;
+              let batches = 0;
+              let firstResultMs;
+              let complete = false;
+              const processLines = () => {
+                let newline = pending.indexOf("\n");
+                while (newline !== -1) {
+                  const line = pending.slice(0, newline);
+                  pending = pending.slice(newline + 1);
+                  const event = JSON.parse(line);
+                  if (event.type === "error") throw new Error(event.message);
+                  if (event.type === "done") complete = true;
+                  if (event.type === "batch") {
+                    if (event.items.length && firstResultMs === undefined)
+                      firstResultMs = performance.now() - started;
+                    scanned += event.scanned;
+                    matches += event.items.length;
+                    batches++;
+                  }
+                  newline = pending.indexOf("\n");
+                }
+              };
+              try {
+                while (true) {
+                  const { value, done } = await reader.read();
+                  if (done) break;
+                  pending += decoder.decode(value, { stream: true });
+                  processLines();
+                }
+                pending += decoder.decode();
+                processLines();
+              } finally {
+                reader.releaseLock();
+              }
+              if (!complete)
+                throw new Error("search stream ended before completion");
+              return {
+                scanned,
+                matches,
+                batches,
+                firstResultMs,
+                totalMs: performance.now() - started,
+              };
+            },
+            { bucketId, prefix: "benchmark/", query: "report-00000000" },
+          );
+        expect(scanned).toBe(size);
+        expect(matches).toBe(1);
+        console.log(
+          JSON.stringify({
+            objects: size,
+            firstResultMs,
+            totalMs,
+            batches,
           }),
         );
-        if (seeded % 5000 === 0)
-          console.log(`Seeded ${seeded} benchmark objects`);
       }
-      // Use browser fetch so the benchmark observes individual streamed batches.
-      const { scanned, matches, batches, firstResultMs, totalMs } =
-        await page.evaluate(
-          async (input) => {
-            const started = performance.now();
-            const response = await fetch(
-              new URL("api/objects/search", document.baseURI),
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(input),
-              },
-            );
-            if (!response.ok) throw new Error(await response.text());
-            if (!response.body) throw new Error("missing search stream");
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let pending = "";
-            let scanned = 0;
-            let matches = 0;
-            let batches = 0;
-            let firstResultMs;
-            let complete = false;
-            const processLines = () => {
-              let newline = pending.indexOf("\n");
-              while (newline !== -1) {
-                const line = pending.slice(0, newline);
-                pending = pending.slice(newline + 1);
-                const event = JSON.parse(line);
-                if (event.type === "error") throw new Error(event.message);
-                if (event.type === "done") complete = true;
-                if (event.type === "batch") {
-                  if (event.items.length && firstResultMs === undefined)
-                    firstResultMs = performance.now() - started;
-                  scanned += event.scanned;
-                  matches += event.items.length;
-                  batches++;
-                }
-                newline = pending.indexOf("\n");
-              }
-            };
-            try {
-              while (true) {
-                const { value, done } = await reader.read();
-                if (done) break;
-                pending += decoder.decode(value, { stream: true });
-                processLines();
-              }
-              pending += decoder.decode();
-              processLines();
-            } finally {
-              reader.releaseLock();
-            }
-            if (!complete)
-              throw new Error("search stream ended before completion");
-            return {
-              scanned,
-              matches,
-              batches,
-              firstResultMs,
-              totalMs: performance.now() - started,
-            };
-          },
-          { bucketId, prefix: "benchmark/", query: "report-00000000" },
-        );
-      expect(scanned).toBe(size);
-      expect(matches).toBe(1);
-      console.log(
-        JSON.stringify({
-          objects: size,
-          firstResultMs,
-          totalMs,
-          batches,
-        }),
-      );
-    }
 
-    if (process.env.E2E_SEARCH_MILLION) {
-      await page.getByRole("button", { name: "Buckets", exact: true }).click();
-      await page.getByText(bucket).first().click();
-      await page.getByRole("tab", { name: "Browse" }).click();
-      await page.getByRole("button", { name: "benchmark/" }).click();
-      const filename = `report-${String(seeded - 1).padStart(8, "0")}.txt`;
-      await page
-        .getByLabel("Search filenames recursively")
-        .fill(filename.toUpperCase());
-      const started = performance.now();
-      await page.getByRole("button", { name: "Find" }).click();
-      await expect(
-        page.getByRole("status").filter({ hasText: "Search complete" }),
-      ).toContainText(
-        `${seeded.toLocaleString("en-US")} objects scanned · 1 matches`,
-        { timeout: 60 * 60 * 1000 },
-      );
-      await expect(
-        page.getByRole("button", {
-          name: `benchmark/${Math.floor((seeded - 1) / 100)}/${filename}`,
-        }),
-      ).toBeVisible();
-      console.log(
-        JSON.stringify({
-          objects: seeded,
-          uiSearchMs: performance.now() - started,
-        }),
-      );
-    }
-  });
+      if (process.env.E2E_SEARCH_MILLION) {
+        await page
+          .getByRole("button", { name: "Buckets", exact: true })
+          .click();
+        await page.getByText(bucket).first().click();
+        await page.getByRole("tab", { name: "Browse" }).click();
+        await page.getByRole("button", { name: "benchmark/" }).click();
+        const filename = `report-${String(seeded - 1).padStart(8, "0")}.txt`;
+        await page
+          .getByLabel("Search filenames recursively")
+          .fill(filename.toUpperCase());
+        const started = performance.now();
+        await page.getByRole("button", { name: "Find" }).click();
+        await expect(
+          page.getByRole("status").filter({ hasText: "Search complete" }),
+        ).toContainText(
+          `${seeded.toLocaleString("en-US")} objects scanned · 1 matches`,
+          { timeout: 60 * 60 * 1000 },
+        );
+        await expect(
+          page.getByRole("button", {
+            name: `benchmark/${Math.floor((seeded - 1) / 100)}/${filename}`,
+          }),
+        ).toBeVisible();
+        console.log(
+          JSON.stringify({
+            objects: seeded,
+            uiSearchMs: performance.now() - started,
+          }),
+        );
+      }
+    },
+  );
 });
 
 test("keeps sign-in anchored and restores the preferred theme after signing out", async ({

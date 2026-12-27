@@ -8,6 +8,9 @@ if (!process.env.E2E_BASE_URL) {
 
 export default defineConfig({
   testDir: "../test/e2e",
+  ...(process.env.E2E_SEARCH_BENCHMARK === "1"
+    ? { grep: /@benchmark-search/ }
+    : { grepInvert: /@benchmark-search/ }),
   timeout: 120_000,
   expect: { timeout: 10_000 },
   workers: 1,
