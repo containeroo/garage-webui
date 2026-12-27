@@ -4,6 +4,8 @@ github.com/containeroo/appkit v0.15.0 h1:UJoJ/2shhUi77VplUl+EJ1VEVW/MGticI8WgGOP
 github.com/containeroo/appkit v0.15.0/go.mod h1:XkMUjNIHEGxKLN85n6pBAmcT8cj3P8bJhrcgXdgbAoY=
 github.com/containeroo/appkit v0.16.0 h1:tcyzT67bBEbIZO5zu7oFMmG7vDbrWF3UZYPuDkYr+/M=
 github.com/containeroo/appkit v0.16.0/go.mod h1:HyWP2cdKNy1bt7Lz4rOta57vBqRV80cqf0242/mWnf8=
+github.com/containeroo/appkit v0.17.0 h1:lRTQZgXoKD4UF6m02v6xLz7sZN76xvo1AqRz1vOn9vA=
+github.com/containeroo/appkit v0.17.0/go.mod h1:bS4IYovMuG1qE6MQ1b/sw2hjSAYxshgn43u5T0+4GKg=
 github.com/containeroo/httpkit v0.3.0 h1:Wnp4fAWVYkfFO5s90nEseVzVZwzf4m+mA2j3FBPhWqk=
 github.com/containeroo/httpkit v0.3.0/go.mod h1:Bls6WhCGipr/1GfPq/pNNfTVyBTaKM76c6/nqR0ep+4=
 github.com/containeroo/httpkit v0.4.1 h1:+zaOIskwru97HNrvKosTvcqdXHmKvlaeKquVmfNK47k=
