@@ -6,6 +6,10 @@ Run Garage and PostgreSQL with the Web UI locally:
 make run
 ```
 
+`make run` starts Garage and PostgreSQL, builds the frontend and opens the Web UI in your browser. If the services are already running, use `make serve` to rebuild and run the Web UI without opening a browser.
+
+Both targets default to `--debug --access-log`. Set `RUN_ARGS` to replace those flags, for example `make serve RUN_ARGS="--debug"`.
+
 Sign in with admin token `local-garage-admin-token`. Development credentials are only for the disposable local stack.
 
 ## Development data

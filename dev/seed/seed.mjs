@@ -1,3 +1,6 @@
+import { execFileSync, spawn } from "node:child_process";
+import { constants } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
 import { seedKey } from "./seed-keys.mjs";
 import { samples } from "./samples.mjs";
 import { scanKeys, scanSeedIndices } from "./seed-state.mjs";
@@ -48,6 +51,58 @@ async function request(path, options = {}) {
       `${path}: HTTP ${response.status} ${await response.text()}`,
     );
   return response;
+}
+
+const sessionURL = origin + prefix + "/api/session";
+
+async function ready() {
+  try {
+    const response = await fetch(sessionURL, {
+      signal: AbortSignal.timeout(2000),
+    });
+    await response.body?.cancel();
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function startWebUI() {
+  if (await ready()) return null;
+  execFileSync("make", ["dev-up", "build"], { stdio: "inherit" });
+
+  // A concurrent make run may have finished while we built the binary.
+  if (await ready()) return null;
+  const child = spawn(
+    "bin/garage-webui",
+    [
+      `--listen-address=127.0.0.1:${port}`,
+      "--management-listen-address=127.0.0.1:0",
+    ],
+    { stdio: "inherit" },
+  );
+
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+  function interrupt(signal) {
+    child.kill();
+    process.exit(128 + constants.signals[signal]);
+  }
+  for (const signal of signals) process.once(signal, interrupt);
+  child.once("close", () => {
+    for (const signal of signals) process.off(signal, interrupt);
+  });
+  return child;
+}
+
+// Node disposes only the server this run started, including on login or upload failure.
+using server = await startWebUI();
+if (server) {
+  const deadline = Date.now() + 60000;
+  while (!(await ready())) {
+    if (server.exitCode !== null || server.signalCode || Date.now() >= deadline)
+      throw new Error(`Development Web UI failed to start at ${sessionURL}`);
+    await delay(250);
+  }
 }
 
 const login = await request("/api/login", {

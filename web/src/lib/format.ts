@@ -25,3 +25,12 @@ export function localDateTime(timestamp: string): string {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 16);
 }
+
+/** credentialExpiration preserves seconds and the UTC offset when the displayed minute hasn't changed. */
+export function credentialExpiration(
+  value: string,
+  original?: string | null,
+): string {
+  if (original && localDateTime(original) === value) return original;
+  return new Date(value).toISOString();
+}

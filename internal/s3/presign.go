@@ -273,10 +273,11 @@ func (s *Presigner) signedWithHeaders(method, objectPath string, parameters url.
 	sort.Strings(headerNames)
 	var signedHeaders strings.Builder
 	signedHeaders.WriteString("host")
-	canonicalHeaders := "host:" + u.Host + "\n"
+	var canonicalHeaders strings.Builder
+	canonicalHeaders.WriteString("host:" + u.Host + "\n")
 	for _, name := range headerNames {
 		signedHeaders.WriteString(";" + name)
-		canonicalHeaders += name + ":" + headers[name] + "\n"
+		canonicalHeaders.WriteString(name + ":" + headers[name] + "\n")
 	}
 
 	query.Set("X-Amz-Algorithm", "AWS4-HMAC-SHA256")
@@ -287,7 +288,7 @@ func (s *Presigner) signedWithHeaders(method, objectPath string, parameters url.
 	canonicalQuery := strings.ReplaceAll(query.Encode(), "+", "%20")
 	canonicalRequest := strings.Join([]string{
 		method, u.EscapedPath(), canonicalQuery,
-		canonicalHeaders, signedHeaders.String(), "UNSIGNED-PAYLOAD",
+		canonicalHeaders.String(), signedHeaders.String(), "UNSIGNED-PAYLOAD",
 	}, "\n")
 	digest := sha256.Sum256([]byte(canonicalRequest))
 	stringToSign := strings.Join([]string{

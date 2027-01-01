@@ -68,7 +68,15 @@ test.describe.serial("Garage credentials and storage", () => {
     await page.getByRole("button", { name: "Create token" }).click();
     let dialog = page.getByRole("dialog", { name: "Create admin token" });
     await dialog.getByLabel("Name", { exact: true }).fill("operator-test");
-    await dialog.getByLabel("All operations").check();
+    await dialog.getByRole("tab", { name: "Allowed operations" }).click();
+    const count = dialog.locator("legend small");
+    await expect(count).toHaveText("0 selected");
+    await expect(count).toHaveCSS("font-size", "12px");
+    await expect(count).toHaveCSS("font-weight", "400");
+    await dialog.getByRole("tab", { name: "Settings" }).click();
+    await dialog.getByLabel("Allow all operations").check();
+    await dialog.getByRole("tab", { name: "Allowed operations" }).click();
+    await expect(count).toHaveText("All selected");
     await dialog
       .getByRole("button", { name: "Create token", exact: true })
       .click();
@@ -81,7 +89,7 @@ test.describe.serial("Garage credentials and storage", () => {
     await row.getByTitle("Edit token").click();
     dialog = page.getByRole("dialog", { name: "Edit admin token" });
     await dialog.getByLabel("Name", { exact: true }).fill("operator-renamed");
-    await dialog.getByRole("button", { name: "Save token" }).click();
+    await dialog.getByRole("button", { name: "Save changes" }).click();
     await confirmAdminTokenPrivileges(page);
     await expect(dialog).toBeHidden();
     await page.getByRole("button", { name: "Sign out" }).click();

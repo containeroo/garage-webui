@@ -1,3 +1,4 @@
+---
 name: garage-webui-dev
 # Local-only development stack. The credentials below are not for production.
 services:

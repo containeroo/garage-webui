@@ -5,6 +5,14 @@ SEED_BUCKET ?= scale
 SEED_DIRECTORY_COUNT ?= 64000
 export SEED_BUCKET SEED_DIRECTORY_COUNT ROUTE_PREFIX
 ROUTE_PREFIX ?=
+RUN_ARGS ?= --debug --access-log
+DEV_URL := http://localhost:8080
+DEV_ENV = GARAGE_WEBUI__DATABASE_URL="postgres://garage_webui:local-database-password@localhost:5432/garage_webui?sslmode=disable" \
+	GARAGE_WEBUI__GARAGE_URL="http://localhost:3903" \
+	GARAGE_WEBUI__SESSION_SECRET="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
+	GARAGE_WEBUI__PUBLIC_URL="$(DEV_URL)" \
+	GARAGE_WEBUI__S3_PUBLIC_URL="http://localhost:3900" \
+	GARAGE_WEBUI__ROUTE_PREFIX="$(ROUTE_PREFIX)"
 
 # renovate: datasource=github-releases depName=kumbuka-me/cli
 KUMBUKA_CLI_VERSION ?= v0.21.1
@@ -86,8 +94,15 @@ dev-up: ## Start Garage and PostgreSQL for local development.
 	$(COMPOSE) run --rm --no-deps garage-ready
 	@curl --fail --silent --show-error -o /dev/null -H "Authorization: Bearer local-garage-admin-token" http://localhost:3903/v2/GetCurrentAdminTokenInfo || { echo "Garage Admin API token verification failed: inspect docker compose logs garage" >&2; exit 1; }
 
-run: dev-up frontend ## Run the application locally.
-	sh dev/local.sh run
+.PHONY: dev-up frontend run serve
+serve: frontend ## Run the Web UI against existing services without opening a browser.
+	@$(DEV_ENV) go run ./cmd/garage-webui $(RUN_ARGS)
+
+run: dev-up $(OPEN_BROWSER) ## Start development services, run the Web UI and open the browser.
+	@$(OPEN_BROWSER) "$(DEV_URL)$(patsubst %/,%,$(ROUTE_PREFIX))/" & \
+		browser_pid=$$!; \
+		trap 'kill "$$browser_pid" 2>/dev/null || true' EXIT; \
+		$(MAKE) serve
 
 .PHONY: dev-down dev-reset seed seed-large seed-resume seed-append
 dev-down: ## Stop Garage and PostgreSQL and keep development data.
@@ -97,19 +112,19 @@ dev-reset: ## Stop development services and delete their volumes.
 	$(COMPOSE) down --volumes --remove-orphans
 
 seed: ## Populate sample buckets through the local Web UI.
-	sh dev/local.sh samples
+	@$(DEV_ENV) SEED_MODE=samples node dev/seed/seed.mjs
 
 seed-large seed-resume: export SEED_OBJECT_COUNT ?= 1000000
 seed-append: export SEED_OBJECT_COUNT ?= 1000
 
 seed-large: ## Populate the scale bucket with up to one million objects.
-	sh dev/local.sh large
+	@$(DEV_ENV) SEED_MODE=large node dev/seed/seed.mjs
 
 seed-resume: ## Fill missing objects in an existing scale bucket.
-	sh dev/local.sh resume
+	@$(DEV_ENV) SEED_MODE=resume node dev/seed/seed.mjs
 
 seed-append: ## Add objects after the highest existing scale index.
-	sh dev/local.sh append
+	@$(DEV_ENV) SEED_MODE=append node dev/seed/seed.mjs
 
 test: frontend ## Run frontend and Go tests and static analysis.
 	cd web && npm test
