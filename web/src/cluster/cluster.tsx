@@ -663,9 +663,7 @@ export function Cluster({
           }}
         >
           <div className="cluster-panel-body">
-            <p>
-              <code>{editing.id}</code>
-            </p>
+            <code className="cluster-node-id">{editing.id}</code>
             {assignmentError && (
               <div className="alert" role="alert">
                 {assignmentError}

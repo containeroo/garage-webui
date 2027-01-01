@@ -712,6 +712,11 @@ input[type="checkbox"] {
   flex-wrap: wrap;
   margin-top: 20px;
 }
+.cluster-node-id {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-bottom: 16px;
+}
 .cluster-form {
   display: grid;
   gap: 16px;
