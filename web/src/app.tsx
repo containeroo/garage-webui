@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Server,
   ShieldCheck,
+  Pencil,
   Trash2,
   X,
 } from "lucide-react";
@@ -487,13 +488,15 @@ function Workspace({
                             <div className="key-actions">
                               <button
                                 type="button"
-                                className="secondary"
+                                className="icon-button"
+                                title="Edit key"
+                                aria-label={`Edit ${key.name || key.id}`}
                                 disabled={
                                   !allows(session, AdminOperation.GetKeyInfo)
                                 }
                                 onClick={() => setEditingKey(key.id)}
                               >
-                                Edit
+                                <Pencil size={16} />
                               </button>
                               <button
                                 className="icon-button danger"

@@ -1,6 +1,6 @@
 # Garage Web UI
 
-Garage Web UI is a web interface for managing [Garage](https://garagehq.deuxfleurs.fr/) buckets, access keys, admin tokens, and objects.
+Use Garage Web UI to manage [Garage](https://garagehq.deuxfleurs.fr/) buckets, access keys, admin tokens, and objects.
 
 ## Screenshots
 

@@ -19,18 +19,18 @@ export const allows = (session: Session, operation: AdminOperation) =>
   !!(session.scope?.includes("*") || session.scope?.includes(operation));
 /** A Garage bucket summary returned by the list operation. */
 export type Bucket = {
-  /** Stable Garage identifier for this resource. */
+  /** Bucket ID. */
   id: string;
-  /** Globally visible names associated with the bucket. */
+  /** Global bucket aliases. */
   globalAliases: string[];
   /** Bucket creation timestamp when provided by Garage. */
   created?: string;
 };
 /** A Garage S3 key summary without its secret. */
 export type AccessKey = {
-  /** Stable Garage identifier for this resource. */
+  /** S3 access key ID. */
   id: string;
-  /** Human-readable resource label. */
+  /** Access key name. */
   name: string;
   /** Whether Garage considers this credential expired. */
   expired: boolean;
@@ -56,15 +56,15 @@ export type Health = {
 };
 /** An access key's permissions on one bucket. */
 export type Grant = {
-  /** Garage S3 access-key identifier, excluding its secret. */
+  /** S3 access key ID. */
   accessKeyId: string;
-  /** Effective permissions granted to this credential. */
+  /** Permissions on this bucket. */
   permissions: {
-    /** Whether reading bucket objects is permitted. */
+    /** Allows the key to read objects. */
     read: boolean;
-    /** Whether writing bucket objects is permitted. */
+    /** Allows the key to write objects. */
     write: boolean;
-    /** Whether bucket owner operations are permitted. */
+    /** Grants bucket owner permissions. */
     owner: boolean;
   };
 };
@@ -92,11 +92,11 @@ export type LifecycleRule = {
 };
 /** The selected bucket's configuration, grants, and usage counters. */
 export type BucketDetails = {
-  /** Stable Garage identifier for this resource. */
+  /** Bucket ID. */
   id: string;
-  /** Access-key summaries or grants available to the current view. */
+  /** Access keys and their permissions on this bucket. */
   keys: Grant[];
-  /** Globally visible names associated with the bucket. */
+  /** Global bucket aliases. */
   globalAliases: string[];
   /** Optional limits on stored bytes and object count. */
   quotas?: {

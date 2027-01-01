@@ -10,7 +10,7 @@ Sign in with admin token `local-garage-admin-token`. Development credentials are
 
 ## Development data
 
-Keep `make run` running and use a second terminal. The UI runs from your checkout at `http://localhost:8080`. Garage and PostgreSQL persist in Docker volumes. If you set `ROUTE_PREFIX` for the UI, pass it to the seed commands too.
+Run `make seed` on its own or in a second terminal alongside `make run`. All seed targets reuse a running Web UI. Otherwise they start the development services, build the checkout and run a temporary Web UI until seeding finishes. The UI runs from your checkout at `http://localhost:8080`. Garage and PostgreSQL persist in Docker volumes. If you set `ROUTE_PREFIX` for the UI, pass it to the seed commands too.
 
 - `make seed` creates documents, media, backups, logs and empty buckets. It uploads missing samples and leaves existing keys alone.
 - `make dev-down` stops the services and preserves data. Stop the Go process with Ctrl+C first.

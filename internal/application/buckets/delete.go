@@ -1,4 +1,4 @@
-// Package buckets owns the Garage bucket deletion workflow.
+// Package buckets handles Garage bucket deletion.
 package buckets
 
 import (

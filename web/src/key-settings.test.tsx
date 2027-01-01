@@ -50,6 +50,7 @@ test("key details separate settings and immediately saved permissions", async ()
   expect(
     await screen.findByRole("heading", { name: "Backup key" }),
   ).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Edit access key" })).toBeTruthy();
   expect(screen.getByText("Active")).toBeTruthy();
   const name = screen.getByRole("textbox", { name: "Name" });
   await user.clear(name);
@@ -71,6 +72,6 @@ test("key details separate settings and immediately saved permissions", async ()
   expect(
     (screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value,
   ).toBe("Draft name");
-  await user.click(screen.getByRole("button", { name: "Back to access keys" }));
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
   expect(onClose).toHaveBeenCalledOnce();
 });

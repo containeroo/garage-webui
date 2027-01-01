@@ -50,15 +50,6 @@ async function request(path, options = {}) {
   return response;
 }
 
-// The development server runs in a separate terminal.
-try {
-  await request("/api/session");
-} catch (error) {
-  throw new Error("Start make run before seeding development data", {
-    cause: error,
-  });
-}
-
 const login = await request("/api/login", {
   method: "POST",
   headers,

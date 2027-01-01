@@ -25,11 +25,11 @@ export function BucketPermissions({
 }: {
   /** Current bucket details supplied by the owning workspace. */
   bucket: BucketDetails;
-  /** Access-key summaries or grants available to the current view. */
+  /** Access keys and their permissions on this bucket. */
   keys: AccessKey[];
   /** Authenticated credential metadata and administrative scopes. */
   session: Session;
-  /** Notifies the owner after authoritative resource data changes. */
+  /** Called after saving changes to bucket permissions. */
   onChanged: (bucket: BucketDetails) => void;
   /** Opens the workspace dialog for granting a key access. */
   onAddAccess: () => void;

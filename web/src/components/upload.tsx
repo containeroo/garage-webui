@@ -60,7 +60,7 @@ export function UploadDialog({
   initialPrefix?: string;
   /** Allows the optional browser-to-S3 transfer action. */
   directTransfersEnabled?: boolean;
-  /** Closes the dialog or editor owned by the parent view. */
+  /** Closes the dialog. */
   onClose: () => void;
   /** Refreshes the listing after at least one file in the batch succeeds. */
   onUploaded: () => void;

@@ -1,3 +1,4 @@
+import { CredentialForm } from "./credential-form";
 import { AdminOperation } from "../admin-operation";
 import type { SubmitEvent } from "react";
 import { useCallback, useEffect, useState } from "react";
@@ -15,9 +16,9 @@ import { DialogPanel } from "./ui/dialog";
 import { useQuestions } from "./ui/questions";
 /** A named or deployment-managed Garage admin token without its secret. */
 type Token = {
-  /** Stable Garage identifier for this resource. */
+  /** Admin token ID. */
   id: string | null;
-  /** Human-readable resource label. */
+  /** Token name. */
   name: string;
   /** Credential expiration timestamp; absent or null means no expiration. */
   expiration: string | null;
@@ -337,21 +338,34 @@ export function AdminTokens({
       </section>
 
       {editing !== undefined && (
-        <DialogPanel
-          className="token-dialog"
+        <CredentialForm
           title={editing ? "Edit admin token" : "Create admin token"}
           onClose={() => setEditing(undefined)}
+          onSubmit={submitToken}
+          actions={<>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => setEditing(undefined)}
+              >
+                Cancel
+              </button>
+              <button
+                className="primary"
+                disabled={busy || !name.trim() || !scope.length}
+              >
+                {busy ? "Saving…" : editing ? "Save token" : "Create token"}
+              </button>
+          </>}
         >
-          <form className="token-form" onSubmit={submitToken}>
-            <div className="token-form-scroll">
               {error && (
                 <p className="alert" role="alert">
                   {error}
                 </p>
               )}
               <p className="form-intro">
-                Choose a descriptive name and grant only the operations this
-                token needs.
+                Grant only the operations this token needs.
               </p>
 
               <div className="form-grid">
@@ -375,7 +389,7 @@ export function AdminTokens({
                     onChange={(event) => setExpiration(event.target.value)}
                   />
                   <small className="field-hint">
-                    Leave blank to never expire.
+                    Leave blank for no expiration.
                   </small>
                 </label>
               </div>
@@ -452,25 +466,7 @@ export function AdminTokens({
                   restricted.
                 </p>
               </fieldset>
-            </div>
-            <div className="modal-actions token-form-actions">
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy}
-                onClick={() => setEditing(undefined)}
-              >
-                Cancel
-              </button>
-              <button
-                className="primary"
-                disabled={busy || !name.trim() || !scope.length}
-              >
-                {busy ? "Saving…" : editing ? "Save token" : "Create token"}
-              </button>
-            </div>
-          </form>
-        </DialogPanel>
+        </CredentialForm>
       )}
 
       {secret && (
@@ -518,4 +514,3 @@ export function AdminTokens({
     </>
   );
 }
-

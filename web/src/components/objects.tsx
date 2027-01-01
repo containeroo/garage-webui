@@ -360,7 +360,7 @@ export function BucketObjects({
     setSearchBatches([]);
     setSearchMatches(0);
   }
-  /** refresh retrieves the current view's authoritative data before updating its state. */
+  /** refresh clears cached folder details and triggers a reload. */
   function refresh() {
     clearFolderDetails();
     setCalculatedFolders({});
@@ -432,7 +432,7 @@ export function BucketObjects({
     }
   }
 
-  /** remove schedules durable deletion independently of this browser's lifetime. */
+  /** remove queues a deletion that continues after the browser closes. */
   async function remove(keys: string[], folders: string[] = []) {
     if (!keys.length && !folders.length) return;
     const message = folders.length

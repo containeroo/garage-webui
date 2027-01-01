@@ -32,7 +32,7 @@ export function BucketSettings({
   bucket: BucketDetails;
   /** Authenticated credential metadata and administrative scopes. */
   session: Session;
-  /** Notifies the owner after authoritative resource data changes. */
+  /** Called after saving changes to bucket settings. */
   onChanged: (bucket: BucketDetails) => void;
 }) {
   const canEdit = allows(session, AdminOperation.UpdateBucket);
@@ -62,7 +62,7 @@ export function BucketSettings({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  /** apply saves a bucket mutation and refreshes the authoritative bucket details. */
+  /** apply saves the change and reloads the bucket details. */
   async function apply(operation: () => Promise<unknown>): Promise<boolean> {
     setBusy(true);
     setError("");

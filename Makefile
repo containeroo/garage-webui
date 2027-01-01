@@ -87,13 +87,7 @@ dev-up: ## Start Garage and PostgreSQL for local development.
 	@curl --fail --silent --show-error -o /dev/null -H "Authorization: Bearer local-garage-admin-token" http://localhost:3903/v2/GetCurrentAdminTokenInfo || { echo "Garage Admin API token verification failed: inspect docker compose logs garage" >&2; exit 1; }
 
 run: dev-up frontend ## Run the application locally.
-	GARAGE_WEBUI__DATABASE_URL='postgres://garage_webui:local-database-password@localhost:5432/garage_webui?sslmode=disable' \
-	GARAGE_WEBUI__GARAGE_URL='http://localhost:3903' \
-	GARAGE_WEBUI__SESSION_SECRET='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' \
-	GARAGE_WEBUI__PUBLIC_URL='http://localhost:8080' \
-	GARAGE_WEBUI__S3_PUBLIC_URL='http://localhost:3900' \
-	GARAGE_WEBUI__ROUTE_PREFIX='$(ROUTE_PREFIX)' \
-	go run ./cmd/garage-webui --debug --access-log
+	sh dev/local.sh run
 
 .PHONY: dev-down dev-reset seed seed-large seed-resume seed-append
 dev-down: ## Stop Garage and PostgreSQL and keep development data.
@@ -102,20 +96,20 @@ dev-down: ## Stop Garage and PostgreSQL and keep development data.
 dev-reset: ## Stop development services and delete their volumes.
 	$(COMPOSE) down --volumes --remove-orphans
 
-seed: ## Populate sample buckets through the running local Web UI.
-	SEED_MODE=samples node dev/seed/seed.mjs
+seed: ## Populate sample buckets through the local Web UI.
+	sh dev/local.sh samples
 
 seed-large seed-resume: export SEED_OBJECT_COUNT ?= 1000000
 seed-append: export SEED_OBJECT_COUNT ?= 1000
 
 seed-large: ## Populate the scale bucket with up to one million objects.
-	SEED_MODE=large node dev/seed/seed.mjs
+	sh dev/local.sh large
 
 seed-resume: ## Fill missing objects in an existing scale bucket.
-	SEED_MODE=resume node dev/seed/seed.mjs
+	sh dev/local.sh resume
 
 seed-append: ## Add objects after the highest existing scale index.
-	SEED_MODE=append node dev/seed/seed.mjs
+	sh dev/local.sh append
 
 test: frontend ## Run frontend and Go tests and static analysis.
 	cd web && npm test

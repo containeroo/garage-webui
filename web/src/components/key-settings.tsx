@@ -1,37 +1,37 @@
 import { AdminOperation } from "../admin-operation";
 import { errorMessage } from "../api";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Save } from "lucide-react";
+import { CredentialForm } from "./credential-form";
 import { allows, get, post, type Session } from "../api";
 import { localDateTime } from "../lib/format";
 
 /** A bucket and its effective permissions for the selected access key. */
 type KeyGrants = {
-  /** Stable Garage identifier for this resource. */
+  /** Bucket ID. */
   id: string;
-  /** Globally visible names associated with the bucket. */
+  /** Global bucket aliases. */
   globalAliases: string[];
-  /** Effective permissions granted to this credential. */
+  /** Permissions on this bucket. */
   permissions: {
-    /** Whether reading bucket objects is permitted. */
+    /** Allows the key to read objects. */
     read: boolean;
-    /** Whether writing bucket objects is permitted. */
+    /** Allows the key to write objects. */
     write: boolean;
-    /** Whether bucket owner operations are permitted. */
+    /** Grants bucket owner permissions. */
     owner: boolean;
   };
 };
 /** An access key's editable metadata and per-bucket grants. */
 type KeyDetails = {
-  /** Garage S3 access-key identifier, excluding its secret. */
+  /** S3 access key ID. */
   accessKeyId: string;
-  /** Human-readable resource label. */
+  /** Access key name. */
   name: string;
   /** Credential expiration timestamp; absent or null means no expiration. */
   expiration?: string | null;
   /** Whether Garage considers this credential expired. */
   expired: boolean;
-  /** Effective permissions granted to this credential. */
+  /** Permissions that apply across buckets. */
   permissions: {
     /** Whether the access key may create buckets. */
     createBucket: boolean;
@@ -40,7 +40,7 @@ type KeyDetails = {
   buckets: KeyGrants[];
 };
 
-// KeySettings edits a Garage access key without ever requesting its secret.
+// KeySettings edits a Garage access key without requesting its secret.
 export function KeySettings({
   keyId,
   session,
@@ -49,11 +49,11 @@ export function KeySettings({
 }: {
   /** Identifier of the access key being edited. */
   keyId: string;
-  /** Current credential scopes controlling key edits and individual bucket grants. */
+  /** Session scopes determine which settings and grants can be changed. */
   session: Session;
-  /** Notifies the owner after authoritative resource data changes. */
+  /** Called after saving changes to the key or its bucket permissions. */
   onChanged: () => void;
-  /** Closes the dialog or editor owned by the parent view. */
+  /** Closes the dialog. */
   onClose: () => void;
 }) {
   const [details, setDetails] = useState<KeyDetails>();
@@ -65,7 +65,7 @@ export function KeySettings({
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"settings" | "permissions">("settings");
 
-  /** refresh retrieves the current view's authoritative data before updating its state. */
+  /** refresh reloads the key settings and bucket permissions. */
   const refresh = useCallback(
     async (signal?: AbortSignal, preserveDraft = false) => {
       const result = await get<KeyDetails>(
@@ -120,8 +120,8 @@ export function KeySettings({
         },
         `?id=${encodeURIComponent(keyId)}`,
       );
-      await refresh();
       onChanged();
+      onClose();
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -143,7 +143,11 @@ export function KeySettings({
         {
           bucketId: bucket.id,
           accessKeyId: keyId,
-          permissions: { [permission]: true },
+          permissions: {
+            read: permission === "read",
+            write: permission === "write",
+            owner: permission === "owner",
+          },
         },
       );
       await refresh(undefined, true);
@@ -156,14 +160,25 @@ export function KeySettings({
   }
 
   return (
-    <section className="panel bucket-details key-details">
-      <button
-        type="button"
-        className="text-button bucket-back"
-        onClick={onClose}
-      >
-        <ArrowLeft size={16} /> Back to access keys
-      </button>
+    <CredentialForm
+      title="Edit access key"
+      onClose={onClose}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (details && !busy && tab === "settings" && allows(session, AdminOperation.UpdateKey))
+          void save();
+      }}
+      actions={<>
+        <button type="button" className="secondary" onClick={onClose}>
+          {tab === "settings" ? "Cancel" : "Done"}
+        </button>
+        {tab === "settings" && allows(session, AdminOperation.UpdateKey) && (
+          <button className="primary" disabled={busy || !details || !name.trim()}>
+            {busy ? "Saving…" : "Save changes"}
+          </button>
+        )}
+      </>}
+    >
       {error && (
         <p className="alert" role="alert">
           {error}
@@ -210,9 +225,6 @@ export function KeySettings({
           <div className="key-editor">
             {tab === "settings" && (
               <div className="editor-section">
-                <div className="editor-section-heading">
-                  <h4>Key details</h4>
-                </div>
                 <div className="form-grid">
                   <label>
                     Name
@@ -226,9 +238,6 @@ export function KeySettings({
                   </label>
                   <div className="field-stack">
                     <span className="field-label">Expiration</span>
-                    <span className="field-hint">
-                      Set a date or allow the key to remain active.
-                    </span>
                     <label className="inline-check">
                       <input
                         type="checkbox"
@@ -267,20 +276,6 @@ export function KeySettings({
                     <small>Permit this access key to create new buckets.</small>
                   </span>
                 </label>
-                <div className="editor-actions">
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={
-                      busy ||
-                      !name.trim() ||
-                      !allows(session, AdminOperation.UpdateKey)
-                    }
-                    onClick={() => void save()}
-                  >
-                    <Save size={15} /> {busy ? "Saving…" : "Save changes"}
-                  </button>
-                </div>
               </div>
             )}
 
@@ -346,8 +341,7 @@ export function KeySettings({
                   </div>
                 ) : (
                   <p className="editor-empty">
-                    No bucket permissions yet. Grant access from a bucket's
-                    details.
+                    No bucket permissions. Open a bucket’s Permissions tab to grant access.
                   </p>
                 )}
               </div>
@@ -355,6 +349,6 @@ export function KeySettings({
           </div>
         </>
       )}
-    </section>
+    </CredentialForm>
   );
 }

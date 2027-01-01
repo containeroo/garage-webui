@@ -28,7 +28,7 @@ type ClusterRole = {
 };
 /** A connected or known Garage node and its assigned layout role. */
 type ClusterNode = {
-  /** Stable Garage identifier for this resource. */
+  /** Node ID. */
   id: string;
   /** Node hostname when advertised by Garage. */
   hostname?: string;
@@ -56,7 +56,7 @@ type ClusterLayout = {
   version: number;
   /** Node assignments or removals waiting to be applied. */
   stagedRoleChanges: {
-    /** Stable Garage identifier for this resource. */
+    /** Node ID. */
     id: string;
     /** Failure-domain zone assigned to the node. */
     zone?: string;
@@ -69,7 +69,7 @@ type ClusterLayout = {
   }[];
   /** Storage and gateway roles in the current layout. */
   roles?: ({
-    /** Stable Garage identifier for this resource. */
+    /** Node ID. */
     id: string;
   } & ClusterRole)[];
   /** Current layout-wide placement parameters. */
@@ -129,7 +129,7 @@ export function Cluster({
   const [tags, setTags] = useState("");
   const [preview, setPreview] = useState<LayoutPreview>();
   const [busy, setBusy] = useState(false);
-  /** refresh retrieves the current view's authoritative data before updating its state. */
+  /** refresh loads cluster status and layout independently so either can still display if the other fails. */
   const refresh = useCallback(async () => {
     const [statusResult, layoutResult] = await Promise.allSettled([
       allows(session, AdminOperation.GetClusterStatus)

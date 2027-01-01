@@ -1,4 +1,4 @@
-/** Garage credential kinds accepted by the sign-in and authorization boundaries. */
+/** Credentials accepted at sign-in. */
 export const CredentialKind = {
   /** A scoped Garage Admin API token. */
   Admin: "admin",
@@ -27,7 +27,7 @@ export const ObjectAction = {
   MultipartStart: "multipart-start",
   /** Transfers one numbered upload part. */
   MultipartPart: "multipart-part",
-  /** Commits uploaded part receipts. */
+  /** Assembles the uploaded parts into an object. */
   MultipartComplete: "multipart-complete",
   /** Removes an incomplete multipart upload. */
   MultipartAbort: "multipart-abort",
@@ -35,7 +35,7 @@ export const ObjectAction = {
   MultipartCopyStart: "multipart-copy-start",
   /** Copies one byte range into a multipart part. */
   MultipartCopyPart: "multipart-copy-part",
-  /** Commits the copied part receipts. */
+  /** Assembles the copied parts into the destination object. */
   MultipartCopyComplete: "multipart-copy-complete",
   /** Removes an incomplete multipart copy. */
   MultipartCopyAbort: "multipart-copy-abort",
@@ -45,11 +45,11 @@ export type ObjectAction = (typeof ObjectAction)[keyof typeof ObjectAction];
 
 /** States in the sequential file-upload queue. */
 export const UploadStatus = {
-  /** The file has not been attempted. */
+  /** The file is waiting to upload. */
   Pending: "pending",
-  /** The file currently owns the active transfer. */
+  /** The file is uploading. */
   Uploading: "uploading",
-  /** The file was uploaded successfully. */
+  /** The upload finished. */
   Done: "done",
   /** The file failed or was cancelled and may be retried. */
   Failed: "failed",
@@ -57,7 +57,7 @@ export const UploadStatus = {
 /** The current state of one queued file. */
 export type UploadStatus = (typeof UploadStatus)[keyof typeof UploadStatus];
 
-/** Safe rendering strategies for an authorized object preview. */
+/** How the browser previews each file type. */
 export const PreviewKind = {
   /** Renders an image through the browser image element. */
   Image: "image",
@@ -73,13 +73,13 @@ export const PreviewKind = {
 /** The renderer selected for an object's preview. */
 export type PreviewKind = (typeof PreviewKind)[keyof typeof PreviewKind];
 
-/** Available views of an individual Garage bucket. */
+/** Tabs on the bucket page. */
 export const BucketTab = {
   /** Bucket configuration and usage. */
   Overview: "overview",
   /** Access-key grants on the bucket. */
   Permissions: "permissions",
-  /** Direct S3 object browsing and transfers. */
+  /** Browse and transfer objects. */
   Browse: "browse",
 } as const;
 /** The selected view inside a bucket. */

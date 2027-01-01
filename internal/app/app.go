@@ -1,4 +1,4 @@
-// Package app orchestrates the Garage web interface process.
+// Package app starts and stops the Garage Web UI servers.
 package app
 
 import (

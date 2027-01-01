@@ -12,7 +12,7 @@ export function DialogPanel({
 }: {
   /** Human-readable theme or dialog title. */
   title: string;
-  /** Closes the dialog or editor owned by the parent view. */
+  /** Closes the dialog. */
   onClose: () => void;
   /** Content rendered inside the provider or shared UI container. */
   children: ReactNode;
