@@ -18,6 +18,23 @@ export function seedIndex(key, directoryCount) {
 // scanSeedIndices consumes streamed search batches without retaining all object metadata in memory.
 // It requires a final done event: a truncated search must never be mistaken for a complete inventory.
 export async function scanSeedIndices(body, directoryCount, onIndex) {
+  let found = 0;
+  const { scanned } = await scanKeys(body, (key) => {
+    const index = seedIndex(key, directoryCount);
+    if (index === null) {
+      if (seedPattern.test(key))
+        throw new Error(
+          "existing seeded objects do not match SEED_DIRECTORY_COUNT",
+        );
+      return;
+    }
+    onIndex(index);
+    found++;
+  });
+  return { scanned, found };
+}
+
+export async function scanKeys(body, onKey) {
   if (!body) throw new Error("Garage search returned no response body");
 
   const reader = body.getReader();
@@ -25,7 +42,6 @@ export async function scanSeedIndices(body, directoryCount, onIndex) {
   let buffer = "";
   let finished = false;
   let scanned = 0;
-  let found = 0;
 
   function processLine(line) {
     if (!line.trim()) return;
@@ -43,16 +59,8 @@ export async function scanSeedIndices(body, directoryCount, onIndex) {
 
     scanned += event.scanned || 0;
     for (const object of event.items) {
-      const index = seedIndex(object.key, directoryCount);
-      if (index === null) {
-        if (seedPattern.test(object.key))
-          throw new Error(
-            "existing seeded objects do not match E2E_DIRECTORY_COUNT",
-          );
-        continue;
-      }
-      onIndex(index);
-      found++;
+      if (typeof object.key !== "string") throw new Error("Missing object key");
+      onKey(object.key);
     }
   }
 
@@ -70,7 +78,7 @@ export async function scanSeedIndices(body, directoryCount, onIndex) {
     buffer += decoder.decode();
     if (buffer.trim()) processLine(buffer);
     if (!finished) throw new Error("Garage search ended before completion");
-    return { scanned, found };
+    return { scanned };
   } catch (error) {
     await reader.cancel().catch(() => {});
     throw error;

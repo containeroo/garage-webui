@@ -8,6 +8,26 @@ make run
 
 Sign in with admin token `local-garage-admin-token`. Development credentials are only for the disposable local stack.
 
+## Development data
+
+Keep `make run` running and use a second terminal. The UI runs from your checkout at `http://localhost:8080`. Garage and PostgreSQL persist in Docker volumes. If you set `ROUTE_PREFIX` for the UI, pass it to the seed commands too.
+
+- `make seed` creates documents, media, backups, logs and empty buckets. It uploads missing samples and leaves existing keys alone.
+- `make dev-down` stops the services and preserves data. Stop the Go process with Ctrl+C first.
+- `make dev-reset` deletes both development services’ volumes, including all local buckets and database records.
+
+### Large buckets
+
+`make seed-large` fills the scale bucket with one million objects across 64,000 directories. This can take hours. For a smaller trial, run each command with the same bucket and directory count.
+
+```sh
+make seed-large SEED_BUCKET=trial SEED_OBJECT_COUNT=1000 SEED_DIRECTORY_COUNT=64
+make seed-resume SEED_BUCKET=trial SEED_OBJECT_COUNT=1000 SEED_DIRECTORY_COUNT=64
+make seed-append SEED_BUCKET=trial SEED_OBJECT_COUNT=250 SEED_DIRECTORY_COUNT=64
+```
+
+Only `seed-large` creates a missing scale bucket. Resume fills gaps up to the requested count. Append adds objects after the highest index and defaults to 1,000 new objects. Run one seeder at a time. A failed or incomplete inventory stops uploads for that bucket.
+
 ## Checks
 
 ```sh
@@ -36,38 +56,6 @@ Run `make benchmark-search` with PostgreSQL or `E2E_DATABASE=sqlite make benchma
 Search reads up to 1,000 keys per page and streams results as NDJSON. After sampling child prefixes, seven workers scan separate groups while an eighth request continues discovery. Search follows single-child directory chains before splitting the work and scans flat prefixes sequentially. You can cancel a search in the browser.
 
 Run `E2E_DATABASE=sqlite E2E_SEARCH_MILLION=1 make benchmark-search` to seed one million objects, time a full API scan and search for the last object in the browser. The test checks the result and scanned count. Seeding can take hours and requires substantial disk space. Add `E2E_SEARCH_SIZES=100` to try the same checks with 100 objects.
-
-## Manual testing
-
-Run `make e2e-up` to start a separate Garage and Web UI stack. Open `http://localhost:18080` and sign in with `local-garage-admin-token`. If you override `E2E_WEBUI_PORT` or `E2E_S3_PORT`, pass the same values to subsequent commands.
-
-Each `make e2e-up` or `make e2e-seed` creates a new bucket with 1,000 nested objects by default. To change the count, run `make e2e-up E2E_OBJECT_COUNT=10000`.
-
-- Follow the logs with `make e2e-logs`.
-- Stop the stack with `make e2e-down` and restart it with `make e2e-start` to keep existing buckets without creating another.
-- **`make e2e-reset` deletes the manual stack’s volumes.**
-
-Use `make e2e-up-large` to start the manual stack and seed a new bucket with 1,000,000 objects across exactly 64,000 root-level virtual directories. It creates 15 or 16 objects per directory. Seeding can take many hours and requires substantial disk space. For a smaller trial, override both values, for example `make e2e-up-large E2E_SCALE_OBJECT_COUNT=1000 E2E_SCALE_DIRECTORY_COUNT=64`.
-
-### Resume or extend a large seed
-
-Start the manual stack and find the existing bucket’s `manual-e2e-...` alias in the Web UI. Both commands use the layout from `e2e-up-large`. Match the original `E2E_SCALE_DIRECTORY_COUNT` (default 64,000). Neither command creates or deletes buckets.
-
-To fill gaps after an interrupted upload, run
-
-```sh
-make e2e-resume E2E_BUCKET=manual-e2e-1234567890123
-```
-
-Resume scans the bucket through the Web UI’s streaming search and uploads only missing keys from index 0 through `E2E_SCALE_OBJECT_COUNT - 1` (one million objects by default). If the scan fails or ends early, the upload stops before writing any objects.
-
-To add objects after the highest existing seed index, run
-
-```sh
-make e2e-append E2E_BUCKET=manual-e2e-1234567890123 E2E_OBJECT_COUNT=250000
-```
-
-For `e2e-append`, `E2E_OBJECT_COUNT` sets how many objects to add (default 1,000). Run `e2e-resume` first if you need to fill earlier gaps.
 
 ## Background deletion checks
 

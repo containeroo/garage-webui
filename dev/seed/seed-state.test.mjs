@@ -62,6 +62,6 @@ test("rejects a wrong directory count before resuming", async () => {
   );
   await assert.rejects(
     () => scanSeedIndices(body, 64_000, () => {}),
-    /do not match E2E_DIRECTORY_COUNT/,
+    /do not match SEED_DIRECTORY_COUNT/,
   );
 });
