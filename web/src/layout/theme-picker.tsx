@@ -137,5 +137,3 @@ export function useTheme() {
     change,
   };
 }
-/** The current session theme and its persistence controls. */
-export type ThemePreference = ReturnType<typeof useTheme>;

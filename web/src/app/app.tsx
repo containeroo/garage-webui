@@ -11,8 +11,7 @@ import { BucketView } from "../buckets/details";
 import { useBucketDetails } from "../buckets/use-bucket-details";
 import { AccessKeys } from "../credentials/access-keys";
 import { AdminTokens } from "../credentials/admin-tokens";
-import { ProfileSettings } from "../auth/profile";
-import { useLocalTheme, useTheme } from "../layout/theme-picker";
+import { useLocalTheme } from "../layout/theme-picker";
 import { QuestionProvider, useQuestions } from "../ui/questions";
 import { DialogPanel } from "../ui/dialog";
 import { Button } from "../ui/button";
@@ -98,7 +97,6 @@ function Workspace({
   onSignedOut: () => void;
 }) {
   const { confirm } = useQuestions();
-  const theme = useTheme();
   const [page, setPage] = useState<WorkspacePage>(
     session.mode === CredentialKind.S3 ||
       allows(session, AdminOperation.ListBuckets)
@@ -333,9 +331,6 @@ function Workspace({
                   query={credentialQuery}
                   onQuery={setCredentialQuery}
                 />
-              )}
-              {page === "profile" && (
-                <ProfileSettings session={session} theme={theme} />
               )}
             </>
           )}

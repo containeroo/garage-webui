@@ -11,7 +11,6 @@ export function pageTitle(page: WorkspacePage): string {
     jobs: "Background operations",
     keys: "Access keys",
     tokens: "Admin tokens",
-    profile: "My profile",
   }[page];
 }
 

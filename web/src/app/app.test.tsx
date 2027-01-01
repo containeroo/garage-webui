@@ -179,8 +179,9 @@ test("late responses from a signed-out credential cannot populate the next works
   );
   render(<App />);
   const user = userEvent.setup();
-  await screen.findByRole("button", { name: "Sign out" });
+  await screen.findByRole("button", { name: /^Account:/ });
   await oldRequestStarted;
+  await user.click(screen.getByRole("button", { name: /^Account:/ }));
   await user.click(screen.getByRole("button", { name: "Sign out" }));
   await user.type(await screen.findByLabelText("Admin token"), "bob-token");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -220,6 +221,7 @@ test("clears loaded data when signing in as another credential", async () => {
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Buckets" }));
   expect(await screen.findByText("alice-secret")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /^Account:/ }));
   await user.click(screen.getByRole("button", { name: "Sign out" }));
   await user.type(await screen.findByLabelText("Admin token"), "bob-token");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -376,8 +378,9 @@ test("loads and saves the session theme", async () => {
   render(<App />);
   const user = userEvent.setup();
   await user.click(
-    await screen.findByRole("button", { name: "My profile: alice" }),
+    await screen.findByRole("button", { name: "Account: alice" }),
   );
+  await user.click(screen.getByRole("button", { name: "Preferences" }));
   const select = await screen.findByLabelText("Theme");
   await vi.waitFor(() =>
     expect((select as HTMLSelectElement).value).toBe("Dark"),
@@ -691,4 +694,35 @@ test("keeps individual admin operations when switching tabs and toggling full ac
       scope: ["ListBuckets", "ListKeys"],
     }),
   ]);
+});
+
+test("opens credential details from the account menu and restores focus", async () => {
+  vi.stubGlobal("fetch", async (url: string) => {
+    const path = String(url);
+    if (path.endsWith("/api/session")) return json(session("alice"));
+    if (path.includes("ListBuckets") || path.includes("ListKeys"))
+      return json([]);
+    return json({ status: "healthy" });
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  const account = await screen.findByRole("button", { name: "Account: alice" });
+  await user.click(account);
+  expect(screen.getByText("Signed in as alice")).toBeTruthy();
+  await user.tab();
+  await user.keyboard("{Escape}");
+  expect(document.activeElement).toBe(account);
+  expect(account.getAttribute("aria-expanded")).toBe("false");
+  await user.click(account);
+  await user.click(document.body);
+  expect(account.getAttribute("aria-expanded")).toBe("false");
+  await user.click(account);
+  await user.click(screen.getByRole("button", { name: "Credential details" }));
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Credential details" }),
+  );
+  expect(dialog.getByText("Garage admin token")).toBeTruthy();
+  expect(dialog.getByText("All operations")).toBeTruthy();
+  await user.keyboard("{Escape}");
+  await vi.waitFor(() => expect(document.activeElement).toBe(account));
 });

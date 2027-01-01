@@ -1,19 +1,18 @@
 import { useState } from "react";
 import {
   ChevronLeft,
-  CircleUserRound,
   Database,
   KeyRound,
   LayoutDashboard,
   ListTodo,
   Menu,
-  LogOut,
   Search,
   Server,
   ShieldCheck,
 } from "lucide-react";
 import type { Session, WorkspacePage } from "../api/client";
 import { canVisitPage } from "../app/navigation";
+import { AccountMenu } from "../auth/profile";
 import { Brand } from "./brand";
 
 /** Sidebar groups storage tasks separately from administration. */
@@ -123,29 +122,7 @@ export function Sidebar({
           );
         })}
       </nav>
-      <div className="profile">
-        <button
-          className="profile-link"
-          title={session.user}
-          aria-label={`My profile: ${session.user}`}
-          aria-current={page === "profile" ? "page" : undefined}
-          onClick={() => {
-            setMobileOpen(false);
-            onNavigate("profile");
-          }}
-        >
-          <CircleUserRound size={19} />
-          <span>{session.user}</span>
-        </button>
-        <button
-          className="icon-button"
-          title="Sign out"
-          aria-label="Sign out"
-          onClick={onSignOut}
-        >
-          <LogOut size={16} />
-        </button>
-      </div>
+      <AccountMenu session={session} onSignOut={onSignOut} />
     </aside>
   );
 }

@@ -39,7 +39,10 @@ body {
   padding: 14px 12px;
   background: var(--theme-surface, white);
   border-right: 1px solid var(--theme-border, #dfe4eb);
-  overflow: auto;
+  z-index: 2;
+}
+.sidebar nav {
+  overflow-y: auto;
 }
 .sidebar-heading,
 .brand,
@@ -98,12 +101,67 @@ body {
   font-weight: 650;
   font-size: 13px;
 }
+.account-menu {
+  position: absolute;
+  bottom: calc(100% - 14px);
+  left: 0;
+  width: max(100%, 196px);
+  max-height: calc(100dvh - 88px);
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--theme-border);
+  border-radius: 9px;
+  background: var(--theme-surface, white);
+  box-shadow: 0 5px 18px #00000012;
+}
+.account-menu p {
+  padding: 8px 10px;
+  color: var(--theme-text-secondary);
+  font-size: var(--caption-size);
+  overflow-wrap: anywhere;
+}
+.account-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 5px;
+  font-size: var(--body-size);
+}
+.account-menu hr {
+  border: 0;
+  border-top: 1px solid var(--theme-border);
+  margin: 5px 0;
+}
+.account-menu button:hover,
+.profile-link[aria-expanded="true"] {
+  background: var(--theme-surface-hover, #eef1f5);
+}
+.account-details dt {
+  font-size: var(--caption-size);
+  color: var(--theme-text-tertiary);
+}
+.account-details dd {
+  margin: 3px 0 14px;
+  overflow-wrap: anywhere;
+}
+.settings-form.account-preferences {
+  padding: 0;
+}
 .profile {
+  position: relative;
   margin-top: auto;
   padding-top: 20px;
 }
 .profile-link {
   min-width: 0;
+}
+.profile-link svg:last-child {
+  margin-left: auto;
+}
+.profile-link[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
 }
 .profile-link svg {
   flex: none;
@@ -142,8 +200,8 @@ body {
   .sidebar[data-collapsed="true"] .sidebar-toggle {
     transform: rotate(180deg);
   }
-  .sidebar[data-collapsed="true"] .profile {
-    flex-direction: column;
+  .sidebar[data-collapsed="true"] .profile-link svg:last-child {
+    display: none;
   }
 }
 @media (max-width: 900px) {

@@ -10,11 +10,15 @@ const origin = new URL(process.env.E2E_BASE_URL).origin;
 const headers = { Origin: origin, "Content-Type": "application/json" };
 const bucket = `e2e-${Date.now()}`;
 let administratorCookies;
+async function accountAction(page, name) {
+  await page.getByRole("button", { name: /^Account:/ }).click();
+  await page.getByRole("button", { name, exact: true }).click();
+}
 async function login(page, token = process.env.E2E_ADMIN_TOKEN) {
   await page.goto("./");
   await page.getByLabel("Admin token").fill(token);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Account:/ })).toBeVisible();
 }
 async function createBucket(page) {
   await login(page);
@@ -96,10 +100,10 @@ test.describe.serial("Garage credentials and storage", () => {
     await dialog.getByRole("button", { name: "Save changes" }).click();
     await confirmAdminTokenPrivileges(page);
     await expect(dialog).toBeHidden();
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await accountAction(page, "Sign out");
     await login(page, token);
     await expect(page.getByText("operator-renamed").first()).toBeVisible();
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await accountAction(page, "Sign out");
     await login(page);
     await page
       .getByRole("button", { name: "Admin tokens", exact: true })
@@ -172,7 +176,7 @@ test.describe.serial("Garage credentials and storage", () => {
     await page.getByLabel("Access key ID").fill(key.accessKeyId);
     await page.getByLabel("Secret access key").fill(key.secretAccessKey);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Account:/ })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Admin tokens", exact: true }),
     ).toHaveCount(0);
@@ -218,7 +222,7 @@ test.describe.serial("Garage credentials and storage", () => {
         new URL(response.url()).pathname.endsWith("/api/logout") &&
         response.request().method() === "POST",
     );
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await accountAction(page, "Sign out");
     expect((await logout).status()).toBe(204);
     await expect(
       page.getByRole("heading", { name: "Sign in to Garage" }),
@@ -457,7 +461,7 @@ test.describe.serial("Garage credentials and storage", () => {
   test("searches filenames recursively", async ({ page }) => {
     await page.context().addCookies(administratorCookies);
     await page.goto("./");
-    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Account:/ })).toBeVisible();
     const listing = await page.request.get("api/garage/ListBuckets");
     expect(listing.ok()).toBeTruthy();
     const buckets = await listing.json();
@@ -680,10 +684,11 @@ test("keeps sign-in anchored and restores the preferred theme after signing out"
   await page.getByRole("tab", { name: "Admin token" }).click();
   expect((await card.boundingBox()).y).toBe(adminPosition.y);
   await login(page);
-  await page.getByRole("button", { name: /^My profile:/ }).click();
+  await accountAction(page, "Preferences");
   await page.getByLabel("Theme").selectOption("Dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await accountAction(page, "Sign out");
   await expect(
     page.getByRole("heading", { name: "Sign in to Garage" }),
   ).toBeVisible();
@@ -694,7 +699,7 @@ test("keeps sign-in anchored and restores the preferred theme after signing out"
   ).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await login(page);
-  await page.getByRole("button", { name: /^My profile:/ }).click();
+  await accountAction(page, "Preferences");
   await expect(page.getByLabel("Theme")).toHaveValue("Dark");
 });
 
